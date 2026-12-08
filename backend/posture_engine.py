@@ -2,53 +2,136 @@ import cv2
 import mediapipe as mp
 import numpy as np
 import time
+import threading
 from collections import deque
 from datetime import datetime
 import json
 import os
 from pymongo import MongoClient
+from pymongo.errors import PyMongoError
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+POSTURE_STATES = ("GOOD", "WARNING", "BAD", "CRITICAL")
 
 
 # =====================================================================
 # Statistics & Logging Engine
 # =====================================================================
 class PostureStatistics:
-    def __init__(self, db_name="ErgoSideDB", collection_name="posture_stats"):
-        self.client = MongoClient("mongodb://localhost:27017/")
-        self.db = self.client[db_name]
-        self.collection = self.db[collection_name]
-        self.current_date = datetime.now().strftime("%Y-%m-%d")
-        if not self.collection.find_one({"_id": self.current_date}):
-            self._init_day_structure()
+    """
+    Seconds spent in each posture state, one record per day.
 
-    def _init_day_structure(self):
-        self.collection.insert_one({
-            "_id": self.current_date,
-            "total_sitting_seconds": 0,
-            "states": {"GOOD": 0, "WARNING": 0, "BAD": 0, "CRITICAL": 0},
-            "last_updated": str(datetime.now()),
-        })
+    Stored in MongoDB (ErgoSideDB.posture_stats) when it is reachable;
+    otherwise falls back to a local JSON file so the app still runs
+    without a database. The day key is computed on every write, so a
+    session that runs past midnight starts a new record.
+    """
 
-    def update(self, state, duration_sec):
-        self.collection.update_one(
-            {"_id": self.current_date},
-            {
-                "$inc": {"total_sitting_seconds": duration_sec, f"states.{state}": duration_sec},
-                "$set": {"last_updated": str(datetime.now())},
-            },
-        )
+    def __init__(self, mongo_uri=None, db_name="ErgoSideDB",
+                 collection_name="posture_stats", fallback_path=None):
+        self.mongo_uri = mongo_uri or os.getenv("MONGO_URI", "mongodb://localhost:27017/")
+        self.fallback_path = (fallback_path or os.getenv("POSTURE_STATS_FILE")
+                              or os.path.join(BASE_DIR, "stats.json"))
+        self._lock = threading.Lock()
+        self.collection = None
+        self._days: dict = {}
+
+        try:
+            client = MongoClient(self.mongo_uri, serverSelectionTimeoutMS=2000)
+            client.admin.command("ping")
+            self.collection = client[db_name][collection_name]
+            self.backend = "mongodb"
+        except PyMongoError as e:
+            print(f"[PostureStatistics] MongoDB unavailable ({e.__class__.__name__}); "
+                  f"saving statistics to {self.fallback_path}")
+            self.backend = "json"
+            self._days = self._load_json()
+
+    # ---------------------------------------------------------------
+    @staticmethod
+    def today_key() -> str:
+        return datetime.now().strftime("%Y-%m-%d")
+
+    @staticmethod
+    def _normalize(day_id: str, doc: dict | None) -> dict:
+        doc = doc or {}
+        states = doc.get("states", {}) or {}
+        return {
+            "_id": day_id,
+            "total_sitting_seconds": doc.get("total_sitting_seconds", 0),
+            "states": {s: states.get(s, 0) for s in POSTURE_STATES},
+            "last_updated": doc.get("last_updated"),
+        }
+
+    def _load_json(self) -> dict:
+        if not os.path.exists(self.fallback_path):
+            return {}
+        try:
+            with open(self.fallback_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def _save_json(self):
+        tmp = self.fallback_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self._days, f, indent=2)
+        os.replace(tmp, self.fallback_path)
+
+    # ---------------------------------------------------------------
+    def update(self, state: str, duration_sec: float):
+        if state not in POSTURE_STATES:
+            return
+        day = self.today_key()
+        now = str(datetime.now())
+        try:
+            if self.collection is not None:
+                self.collection.update_one(
+                    {"_id": day},
+                    {
+                        "$inc": {"total_sitting_seconds": duration_sec, f"states.{state}": duration_sec},
+                        "$set": {"last_updated": now},
+                    },
+                    upsert=True,
+                )
+            else:
+                with self._lock:
+                    rec = self._days.setdefault(day, self._normalize(day, None))
+                    rec["total_sitting_seconds"] += duration_sec
+                    rec["states"][state] = rec["states"].get(state, 0) + duration_sec
+                    rec["last_updated"] = now
+                    self._save_json()
+        except (PyMongoError, OSError) as e:
+            print(f"[PostureStatistics] Failed to record stats: {e}")
+
+    def today(self) -> dict:
+        day = self.today_key()
+        if self.collection is not None:
+            return self._normalize(day, self.collection.find_one({"_id": day}))
+        with self._lock:
+            return self._normalize(day, self._days.get(day))
+
+    def history(self) -> dict:
+        """All recorded days, keyed by YYYY-MM-DD, oldest first."""
+        if self.collection is not None:
+            docs = {d["_id"]: d for d in self.collection.find({})}
+        else:
+            with self._lock:
+                docs = dict(self._days)
+        return {k: self._normalize(k, docs[k]) for k in sorted(docs)}
 
     @property
     def data(self):
-        return self.collection.find_one({"_id": self.current_date}) or {}
+        return self.today()
 
 
 # =====================================================================
 # Configuration Manager
 # =====================================================================
 class PostureConfig:
-    def __init__(self, filename="config.json"):
-        self.filename = filename
+    def __init__(self, filename=None):
+        self.filename = (filename or os.getenv("POSTURE_CONFIG_FILE")
+                         or os.path.join(BASE_DIR, "config.json"))
         self.defaults = {
             "slump_threshold": 15.0,
             "fhp_threshold": 0.15,
@@ -62,15 +145,15 @@ class PostureConfig:
             self.save(self.defaults)
             return self.defaults.copy()
         try:
-            with open(self.filename, 'r') as f:
+            with open(self.filename, 'r', encoding="utf-8") as f:
                 return {**self.defaults, **json.load(f)}
-        except:
+        except (OSError, ValueError):
             return self.defaults.copy()
 
     def save(self, data):
         self.data.update(data)
-        with open(self.filename, 'w') as f:
-            json.dump(self.data, f, indent=4)
+        with open(self.filename, 'w', encoding="utf-8") as f:
+            json.dump(self.data, f, indent=4, default=float)
 
 
 # =====================================================================
@@ -465,15 +548,14 @@ class PostureMonitorApp:
         self.sm_arm      = MetricStateMachine("arm")
         self.sm_shoulder = MetricStateMachine("shoulder")
 
-        # Config & Persistence
-        self.config = PostureConfig()
-        self.apply_config(self.config.data)
-
         # Calibration
         self.is_calibrating:      bool = False
         self.calibration_start:   float = 0.0
         self.baseline_torso:      float | None = None
         self.baseline_shoulder_y: float | None = None
+
+        # Config & Persistence
+        self.config = PostureConfig()
 
         # Exported metrics
         self.current_state         = "GOOD"
@@ -487,7 +569,7 @@ class PostureMonitorApp:
         self.current_shoulder_sym  = 0.0
         self.is_user_standing      = False
 
-        # Load persisted calibration if exists
+        # Load persisted calibration and manual threshold overrides
         self.load_calibration()
 
         # Landmark index maps per side
@@ -506,46 +588,54 @@ class PostureMonitorApp:
         r_vis = sum(lm[e.value].visibility for e in self.sides["right"].values())
         return "left" if l_vis > r_vis else "right"
 
+    def start_calibration(self):
+        """Begin a 5-second calibration of the user's neutral sitting posture."""
         self.is_calibrating    = True
         self.calibration_start = time.monotonic()
-        self.thresholds        = AdaptiveThresholds()   # reset
-        # Re-apply manual config overrides if they exist
-        self.apply_config(self.config.data)
+        self.thresholds        = AdaptiveThresholds()   # reset to ergonomic defaults
+        self.sm_head, self.sm_spine = MetricStateMachine("head"), MetricStateMachine("spine")
+        self.sm_arm, self.sm_shoulder = MetricStateMachine("arm"), MetricStateMachine("shoulder")
+        self.state_machine = ErgonomicStateMachine()
 
     def apply_config(self, data: dict):
-        """Manually override thresholds from config."""
+        """Apply manual threshold overrides (from the Settings page) and persist them.
+
+        slump_threshold / fhp_threshold set the *warning* level of their metric.
+        They are written into thresholds_data too, so they survive a restart
+        instead of being overwritten by the last calibration.
+        """
         if "slump_threshold" in data:
             self.thresholds.slump["warn"] = float(data["slump_threshold"])
         if "fhp_threshold" in data:
             self.thresholds.fhp["warn"] = float(data["fhp_threshold"])
-        
-        # Load measurements if they exist in config
-        if "baseline_torso" in data:
-            self.baseline_torso = float(data["baseline_torso"])
-        if "baseline_shoulder_y" in data:
-            self.baseline_shoulder_y = float(data["baseline_shoulder_y"])
-        if "thresholds_data" in data:
-            self.thresholds.from_dict(data["thresholds_data"])
-            
-        self.config.save(data)
+        self.config.save({**data, "thresholds_data": self.thresholds.to_dict()})
 
     def save_calibration(self):
         """Save all body measurements and calibrated thresholds."""
         self.config.save({
-            "baseline_torso": self.baseline_torso,
-            "baseline_shoulder_y": self.baseline_shoulder_y,
-            "thresholds_data": self.thresholds.to_dict()
+            "baseline_torso": float(self.baseline_torso),
+            "baseline_shoulder_y": float(self.baseline_shoulder_y),
+            "thresholds_data": self.thresholds.to_dict(),
+            # Keep the manual-override fields in step with the new calibration
+            "slump_threshold": round(self.thresholds.slump["warn"], 2),
+            "fhp_threshold": round(self.thresholds.fhp["warn"], 3),
         })
 
     def load_calibration(self):
-        """Load from config file."""
+        """Restore body measurements and thresholds from config.json."""
         data = self.config.data
-        if "baseline_torso" in data:
-            self.baseline_torso = data["baseline_torso"]
-        if "baseline_shoulder_y" in data:
-            self.baseline_shoulder_y = data["baseline_shoulder_y"]
+        if data.get("baseline_torso") is not None:
+            self.baseline_torso = float(data["baseline_torso"])
+        if data.get("baseline_shoulder_y") is not None:
+            self.baseline_shoulder_y = float(data["baseline_shoulder_y"])
         if "thresholds_data" in data:
             self.thresholds.from_dict(data["thresholds_data"])
+        else:
+            # No saved thresholds yet: the manual overrides are the source of truth
+            if "slump_threshold" in data:
+                self.thresholds.slump["warn"] = float(data["slump_threshold"])
+            if "fhp_threshold" in data:
+                self.thresholds.fhp["warn"] = float(data["fhp_threshold"])
 
     # ------------------------------------------------------------------
     def process_frame(self, frame):
@@ -611,13 +701,15 @@ class PostureMonitorApp:
             cv2.putText(frame, f"CALIBRATING  {countdown}s  — sit naturally",
                         (28, 44), cv2.FONT_HERSHEY_SIMPLEX, 0.80, (255,255,255), 2, cv2.LINE_AA)
 
-            # Collect live samples for personalisation
-            if self.baseline_torso and self.baseline_torso > 0:
-                raw_fhp = (ear[0] - sh[0]) * facing_dir / self.baseline_torso
+            # Collect live samples for personalisation (on the very first
+            # calibration there is no saved torso length yet, so use this frame's)
+            torso = self.baseline_torso or float(np.hypot(sh[0]-hip[0], sh[1]-hip[1]))
+            if torso > 0:
+                raw_fhp = (ear[0] - sh[0]) * facing_dir / torso
                 dx, dy  = sh[0]-hip[0], sh[1]-hip[1]
                 raw_slump = abs(90 - abs(np.degrees(np.arctan2(dy, dx))))
                 raw_arm   = angle_3pts(hip, sh, elbow) if elbow else 0.0
-                raw_sym   = abs(lsh[1] - rsh[1]) / self.baseline_torso if (lsh and rsh) else 0.0
+                raw_sym   = abs(lsh[1] - rsh[1]) / torso if (lsh and rsh) else 0.0
                 self.thresholds.collect(raw_fhp, raw_slump, raw_arm, raw_sym)
 
             if elapsed >= 5.0:

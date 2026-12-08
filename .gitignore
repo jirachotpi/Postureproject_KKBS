@@ -1,15 +1,30 @@
+# Python
 .venv/
 venv/
 env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
 
+# Local runtime files (created on first run)
+backend/config.json
+backend/stats.json
+backend/stats.json.tmp
+
+# Old experiments kept out of the repo
 yolo11n-pose.pt
 yolo_app.py
 test_yolo.py
 new_app.py
 test_mediapipe.py
 app.py
-
-__pycache__/
-*.py[cod]
-
 *.mp4
+
+# Frontend
+node_modules/
+.next/
+frontend/.env*.local
+
+# Editors / OS
+.vscode/
+.DS_Store
