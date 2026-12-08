@@ -1,0 +1,5 @@
+{
+    "slump_threshold": 15.0,
+    "fhp_threshold": 0.15,
+    "camera_source": "0"
+}
