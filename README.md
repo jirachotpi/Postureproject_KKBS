@@ -1,39 +1,144 @@
-# 🤖 AI Posture Detection
+# OhO — AI Posture Monitor
 
-โปรแกรมตรวจจับท่านั่งผิดวิธีจากกล้องด้านข้าง เพื่อป้องกันอาการ Office Syndrome
-แจ้งเตือนเมื่อ **คอยื่น (Text Neck)**, **หลังค่อม (Hunchback)** หรือ **นั่งนานเกินไป**
+ระบบตรวจจับท่านั่งแบบ Real-time จากกล้องด้านข้าง เพื่อป้องกันอาการ **Office Syndrome**
+ใช้ **MediaPipe Pose** หาจุดข้อต่อ คำนวณ **Weighted Risk Score (0–100)** จาก 4 ตัวชี้วัด
+แล้วแสดงผลผ่าน **Dashboard (Next.js)** พร้อมสถิติย้อนหลัง, Streaks และท่ายืดเหยียด
 
-## 📂 ไฟล์ในโปรเจกต์
-- `posture_engine.py`: ตัวประมวลผลท่าทาง ใช้ **MediaPipe Pose** หาจุดข้อต่อ แล้วคำนวณมุมคอ/หลัง พร้อมระบบ Calibrate ที่ปรับเกณฑ์ตามท่านั่งปกติของผู้ใช้แต่ละคน และบันทึกสถิติลง MongoDB
-- `main.py`: API เซิร์ฟเวอร์ (FastAPI) ที่เปิดกล้องและส่งผลให้หน้าเว็บ
-- `requirements.txt`: Library ที่ต้องติดตั้ง
+*Real-time side-view posture monitoring: MediaPipe pose estimation → personalised risk scoring → FastAPI → Next.js dashboard.*
 
-หน้าเว็บ (Frontend) อยู่ที่ repo [Postureproject_KKBS_frontend](https://github.com/kittanu-t/Postureproject_KKBS_frontend)
+![CI](https://github.com/jirachotpi/Postureproject_KKBS/actions/workflows/ci.yml/badge.svg)
 
-## 🛠️ วิธีติดตั้ง (Installation)
+---
 
-1. **Clone โปรเจกต์นี้** หรือดาวน์โหลดเป็น ZIP แล้วแตกไฟล์
-2. **ติดตั้ง Library** ผ่าน Terminal:
-   ```bash
-   pip install -r requirements.txt
-   ```
-3. **เปิด MongoDB** ที่ `mongodb://localhost:27017/` (ใช้เก็บสถิติท่านั่งในฐานข้อมูล `ErgoSideDB`)
+## ✨ Features
 
-## ▶️ วิธีใช้งาน
+| | |
+| :--- | :--- |
+| 🎥 **Live posture tracking** | วาดโครงร่างบนภาพกล้อง สีของกระดูกแต่ละส่วนเปลี่ยนตามสถานะของตัวชี้วัดนั้น |
+| 📊 **Weighted Risk Score** | รวม 4 ตัวชี้วัด: คอยื่น (Forward Head) 30% · หลังค่อม (Slump) 35% · ยกแขน 20% · ไหล่เอียง 15% |
+| 🎯 **Personal calibration** | นั่งปกติ 5 วินาที ระบบเรียนรู้ค่าเฉลี่ยและส่วนเบี่ยงเบนของแต่ละคน แล้วตั้งเกณฑ์ใหม่ (mean + k·σ) โดยไม่ต่ำกว่าเกณฑ์มาตรฐาน |
+| ⏱️ **Time-buffered states** | GOOD → WARNING → BAD → CRITICAL ตามระยะเวลาที่นั่งผิดท่าต่อเนื่อง ไม่แจ้งเตือนจากการขยับชั่วคราว |
+| 🧍 **Auto side & stand detection** | เลือกด้านซ้าย/ขวาที่กล้องเห็นชัดกว่าอัตโนมัติ และหยุดนับเวลาเมื่อผู้ใช้ลุกขึ้นยืน |
+| 📈 **Analytics & Streaks** | สถิติรายวัน/สัปดาห์/เดือน, Ergonomic score, ปฏิทิน Streak และ Achievement badges |
+| 💾 **Works with or without MongoDB** | เก็บสถิติใน MongoDB ถ้าเชื่อมต่อได้ ถ้าไม่ได้จะบันทึกลง `backend/stats.json` แทน |
 
-```bash
-python main.py
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    CAM[Webcam / IP camera] --> CV[Camera thread<br/>OpenCV]
+    CV --> ENG[posture_engine.py<br/>MediaPipe Pose<br/>Risk score + state machines]
+    ENG --> API[FastAPI<br/>main.py]
+    ENG --> DB[(MongoDB<br/>or stats.json)]
+    ENG --> CFG[config.json<br/>thresholds + calibration]
+    API -- MJPEG /video_feed --> WEB[Next.js dashboard]
+    API -- JSON /status /history ... --> WEB
 ```
 
-เซิร์ฟเวอร์จะเปิดที่ `http://localhost:8000` และใช้กล้องตัวที่ `0` เป็นค่าเริ่มต้น (เปลี่ยนได้ผ่าน `POST /camera`)
+### Risk score
+แต่ละตัวชี้วัดถูกแปลงเป็นคะแนน 0–100 แบบ piecewise linear:
+`0 → warn` ได้ 0–50 และ `warn → critical` ได้ 50–100 แล้วถ่วงน้ำหนักรวมกัน
+ถ้าคะแนนรวมเกิน 28 ต่อเนื่อง 15 / 30 / 60 วินาที สถานะจะเป็น WARNING / BAD / CRITICAL
+
+| ตัวชี้วัด | วิธีคำนวณ |
+| :--- | :--- |
+| Forward Head (FHP) | ระยะแนวนอน หู–ไหล่ ÷ ความยาวลำตัวตอน Calibrate |
+| Slump | มุมเอียงของเส้น ไหล่–สะโพก จากแนวตั้ง |
+| Arm raise | มุม สะโพก–ไหล่–ศอก |
+| Shoulder symmetry | ความต่างแนวตั้งของไหล่ซ้าย–ขวา ÷ ความยาวลำตัว |
+
+## 🧰 Tech Stack
+
+**Backend:** Python 3.11 · FastAPI · MediaPipe · OpenCV · NumPy · PyMongo · pytest
+**Frontend:** Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4
+**CI:** GitHub Actions (pytest, eslint, next build)
+
+## 📂 Project Structure
+
+```
+.
+├── backend/
+│   ├── main.py               # FastAPI server + camera thread
+│   ├── posture_engine.py     # Pose analysis, risk scoring, calibration, statistics
+│   ├── config.example.json   # ค่าเริ่มต้น (config.json จะถูกสร้างเองตอนรันครั้งแรก)
+│   ├── requirements.txt
+│   ├── requirements-dev.txt
+│   └── tests/                # pytest: engine logic + API
+├── frontend/
+│   └── app/
+│       ├── page.tsx          # Live dashboard
+│       ├── analytics/        # สถิติรายวัน / สัปดาห์ / เดือน
+│       ├── achievements/     # Streaks & badges
+│       ├── exercises/        # ท่ายืดเหยียดแนะนำตามสถานะปัจจุบัน
+│       ├── settings/         # เกณฑ์แจ้งเตือน, กล้อง, Calibrate
+│       └── lib/api.ts        # API base URL + date helpers
+└── .github/workflows/ci.yml
+```
+
+## 🚀 Getting Started
+
+### 1. Backend
+
+```bash
+cd backend
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python main.py                  # http://localhost:8000
+```
+
+- **MongoDB (optional):** เปิดที่ `mongodb://localhost:27017/` เพื่อเก็บสถิติในฐานข้อมูล `ErgoSideDB`
+  (เปลี่ยนได้ด้วย env `MONGO_URI`) ถ้าไม่เปิด ระบบจะบันทึกลง `backend/stats.json`
+- ค่าที่ตั้งไว้และผล Calibrate ถูกบันทึกใน `backend/config.json`
+- ใช้กล้องตัวที่ `0` เป็นค่าเริ่มต้น เปลี่ยนได้จากหน้า Settings (เลขกล้องหรือ URL ของ IP camera)
+
+### 2. Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev                     # http://localhost:3000
+```
+
+ถ้า backend ไม่ได้อยู่ที่ `http://localhost:8000` ให้คัดลอก `.env.example` เป็น `.env.local` แล้วแก้ `NEXT_PUBLIC_API_BASE`
+
+### 3. ใช้งาน
+1. วางกล้องด้านข้างลำตัว ให้เห็น หู ไหล่ และสะโพก
+2. กด **Calibrate** แล้วนั่งตัวตรงตามปกติ 5 วินาที
+3. ดูสถานะแบบ Real-time ที่ Dashboard และสถิติย้อนหลังที่ Analytics
+
+## 🔌 API
 
 | Endpoint | หน้าที่ |
 | :--- | :--- |
 | `GET /video_feed` | ภาพจากกล้องพร้อมโครงร่างท่าทาง (MJPEG) |
-| `GET /status` | สถานะท่านั่งล่าสุด |
-| `POST /calibrate` | เริ่ม Calibrate ท่านั่งปกติของผู้ใช้ |
-| `GET /settings`, `POST /settings` | ดูและปรับเกณฑ์แจ้งเตือน |
-| `POST /camera` | เปลี่ยนกล้อง (เลขกล้องหรือ URL) |
-| `GET /statistics`, `GET /history` | สถิติและประวัติท่านั่ง |
+| `GET /status` | สถานะท่านั่ง, risk score และค่าของแต่ละตัวชี้วัด |
+| `GET /health` | สถานะ backend, กล้อง และที่เก็บข้อมูล (mongodb / json) |
+| `POST /calibrate` | เริ่ม Calibrate 5 วินาที |
+| `GET /settings`, `POST /settings` | ดูและปรับเกณฑ์แจ้งเตือน (`slump_threshold`, `fhp_threshold`) |
+| `POST /camera` | เปลี่ยนกล้อง (`{"source": "1"}` หรือ URL) |
+| `GET /statistics` | เวลาที่อยู่ในแต่ละสถานะของวันนี้ |
+| `GET /history` | สถิติทุกวัน พร้อม ergonomic score และสัดส่วนแต่ละสถานะ |
 
-ค่าที่ตั้งไว้และผล Calibrate จะถูกบันทึกในไฟล์ `config.json`
+เอกสาร API แบบ interactive: `http://localhost:8000/docs`
+
+## 🧪 Tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest -q
+```
+
+ทดสอบ risk score, state machine, การ Calibrate, การบันทึก config, การขึ้นวันใหม่หลังเที่ยงคืน, fallback เมื่อไม่มี MongoDB และ API ทุก endpoint (ไม่ต้องใช้กล้อง)
+
+```bash
+cd frontend
+npm run lint && npm run build
+```
+
+## 👥 Credits
+
+โปรเจกต์ทีม KKBS — หน้าเว็บ Dashboard พัฒนาต่อจาก
+[kittanu-t/Postureproject_KKBS_frontend](https://github.com/kittanu-t/Postureproject_KKBS_frontend)
+ซึ่งนำมารวมไว้ในโฟลเดอร์ `frontend/` ของ repo นี้
