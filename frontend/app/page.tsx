@@ -207,7 +207,7 @@ export default function PostureDashboard() {
               {calibrating ? "Calibrating…" : "Calibrate"}
             </button>
           </div>
-          {backendOnline ? (
+          {backendOnline && status?.camera_online !== false ? (
             <div className="w-full bg-slate-50 flex items-center justify-center">
               {/* MJPEG stream from the backend: next/image cannot render it */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -223,7 +223,9 @@ export default function PostureDashboard() {
                 {Icons.video}
               </div>
               <p className="text-sm font-semibold text-slate-400">Camera feed unavailable</p>
-              <p className="text-xs text-slate-300">Start the backend at {API_BASE}</p>
+              <p className="text-xs text-slate-300">
+                {backendOnline ? "No camera signal. Check the camera source in Settings." : `Start the backend at ${API_BASE}`}
+              </p>
             </div>
           )}
         </div>
