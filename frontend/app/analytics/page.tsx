@@ -1,7 +1,8 @@
 "use client";
 import { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 
-const API_BASE = "http://localhost:8000";
+import { API_BASE, toDateKey } from "../lib/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface DayData {
@@ -70,7 +71,6 @@ function PieChart({ data }: { data: PieSlice[] }) {
         );
     }
 
-    let cumulative = 0;
     const cx = 80, cy = 80, r = 60, innerR = 40;
 
     function polar(angle: number, radius: number) {
@@ -85,10 +85,10 @@ function PieChart({ data }: { data: PieSlice[] }) {
         return `M${s.x} ${s.y} A${r} ${r} 0 ${lg} 1 ${e.x} ${e.y} L${ei.x} ${ei.y} A${innerR} ${innerR} 0 ${lg} 0 ${si.x} ${si.y}Z`;
     }
 
-    const slices = data.filter(d => d.value > 0).map((d) => {
-        const startAngle = (cumulative / total) * 360;
-        cumulative += d.value;
-        return { ...d, startAngle, endAngle: (cumulative / total) * 360 };
+    const visible = data.filter(d => d.value > 0);
+    const slices = visible.map((d, i) => {
+        const before = visible.slice(0, i).reduce((s, v) => s + v.value, 0);
+        return { ...d, startAngle: (before / total) * 360, endAngle: ((before + d.value) / total) * 360 };
     });
 
     return (
@@ -198,7 +198,7 @@ function LineChart({ data }: { data: TrendPoint[] }) {
 
 // ─── Score Gauge ──────────────────────────────────────────────────────────────
 function ScoreGauge({ score }: { score: number }) {
-    const r = 54, cx = 72, cy = 72;
+    const r = 54;
     const circ = Math.PI * r;
     const progress = (score / 100) * circ;
     const color = score >= 75 ? "#4F7CFF" : score >= 50 ? "#F59E0B" : "#F43F5E";
@@ -278,7 +278,7 @@ export default function AnalyticsPage() {
     }, []);
 
     // ── Compute today's data ──
-    const todayKey = new Date().toISOString().slice(0, 10);
+    const todayKey = toDateKey();
 
     const todayData = useMemo(() => {
         // Prefer history entry (has computed ergonomic_score), fallback to /statistics
@@ -332,7 +332,7 @@ export default function AnalyticsPage() {
         for (let i = days - 1; i >= 0; i--) {
             const d = new Date();
             d.setDate(d.getDate() - i);
-            const key = d.toISOString().slice(0, 10);
+            const key = toDateKey(d);
             const day = history[key];
 
             if (day && day.total_sitting_seconds > 0) {
@@ -422,12 +422,12 @@ export default function AnalyticsPage() {
             {/* ── Header ── */}
             <div className="mb-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div>
-                    <a
+                    <Link
                         href="/"
                         className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-indigo-500 transition mb-3"
                     >
                         ← Back to Dashboard
-                    </a>
+                    </Link>
                     <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight leading-none">
                         Historical{" "}
                         <span
@@ -480,7 +480,7 @@ export default function AnalyticsPage() {
                     </div>
                     <div>
                         <p className="text-sm font-extrabold text-amber-700">Backend Offline</p>
-                        <p className="text-xs text-amber-500 mt-0.5">ไม่สามารถเชื่อมต่อกับ backend ที่ localhost:8000 — กรุณาเปิด backend ก่อน</p>
+                        <p className="text-xs text-amber-500 mt-0.5">ไม่สามารถเชื่อมต่อกับ backend ที่ {API_BASE} — กรุณาเปิด backend ก่อน</p>
                     </div>
                 </div>
             )}

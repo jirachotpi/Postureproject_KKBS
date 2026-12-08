@@ -1,7 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { API_BASE, type Health } from "../lib/api";
 
 const NAV_LINKS = [
     {
@@ -60,6 +61,30 @@ const NAV_LINKS = [
 export default function Navbar() {
     const pathname = usePathname();
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [health, setHealth] = useState<Health | null>(null);
+
+    // Poll the backend so the status pill reflects reality, not a hard-coded "Live"
+    useEffect(() => {
+        let cancelled = false;
+        const check = async () => {
+            try {
+                const res = await fetch(`${API_BASE}/health`, { cache: "no-store" });
+                const data: Health = await res.json();
+                if (!cancelled) setHealth(data);
+            } catch {
+                if (!cancelled) setHealth(null);
+            }
+        };
+        check();
+        const id = setInterval(check, 5000);
+        return () => { cancelled = true; clearInterval(id); };
+    }, []);
+
+    const pill = !health
+        ? { color: "#94A3B8", label: "Backend offline", pulse: false }
+        : !health.camera.online
+            ? { color: "#F59E0B", label: "No camera", pulse: false }
+            : { color: "#22C55E", label: "Live", pulse: true };
 
     return (
         <>
@@ -103,9 +128,10 @@ export default function Navbar() {
                     </div>
 
                     {/* Backend status pill (desktop) */}
-                    <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200">
-                        <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ backgroundColor: "#22C55E" }} />
-                        <span className="text-xs font-semibold text-slate-500">Live</span>
+                    <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200"
+                        title={health ? `Storage: ${health.storage === "mongodb" ? "MongoDB" : "local JSON file"}` : API_BASE}>
+                        <div className={`w-1.5 h-1.5 rounded-full ${pill.pulse ? "animate-pulse" : ""}`} style={{ backgroundColor: pill.color }} />
+                        <span className="text-xs font-semibold text-slate-500">{pill.label}</span>
                     </div>
 
                     {/* Mobile hamburger */}

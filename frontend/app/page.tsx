@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 
-const API_BASE = "http://localhost:8000";
+import { API_BASE } from "./lib/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface MetricScores { head: number; spine: number; arm: number; shoulder: number; }
@@ -18,7 +18,9 @@ interface Status {
   arm_elbow_angle: number;
   shoulder_sym: number;
   is_calibrated: boolean;
+  is_calibrating?: boolean;
   is_standing: boolean;
+  camera_online?: boolean;
 }
 
 // ─── Palette ──────────────────────────────────────────────────────────────────
@@ -28,6 +30,8 @@ const STATE_CONFIG: Record<string, { color: string; bg: string; border: string; 
   BAD: { color: "#F97316", bg: "#FFF7ED", border: "#FDBA74", label: "Bad" },
   CRITICAL: { color: "#F43F5E", bg: "#FFF1F2", border: "#FECDD3", label: "Critical" },
   AWAY: { color: "#6366F1", bg: "#EEF2FF", border: "#C7D2FE", label: "Away" },
+  NO_PERSON: { color: "#64748B", bg: "#F8FAFC", border: "#CBD5E1", label: "No person" },
+  TRACKING: { color: "#64748B", bg: "#F8FAFC", border: "#CBD5E1", label: "Tracking" },
   OFFLINE: { color: "#94A3B8", bg: "#F8FAFC", border: "#E2E8F0", label: "Offline" },
 };
 
@@ -118,7 +122,7 @@ function MetricChip({ label, value, unit, accent }: {
 // ─── Main Dashboard ───────────────────────────────────────────────────────────
 export default function PostureDashboard() {
   const [status, setStatus] = useState<Status | null>(null);
-  const [calibrating, setCalibrating] = useState(false);
+  const [calibRequested, setCalibRequested] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
 
   useEffect(() => {
@@ -136,11 +140,14 @@ export default function PostureDashboard() {
     return () => clearInterval(interval);
   }, []);
 
+  // Trust the backend's is_calibrating flag; the local flag only covers the request round-trip
+  const calibrating = calibRequested || !!status?.is_calibrating;
+
   const handleCalibrate = async () => {
     if (calibrating) return;
-    setCalibrating(true);
+    setCalibRequested(true);
     try { await fetch(`${API_BASE}/calibrate`, { method: "POST" }); } catch { /* offline */ }
-    setTimeout(() => setCalibrating(false), 5500);
+    setTimeout(() => setCalibRequested(false), 1500);
   };
 
   const stateKey = status?.state ?? "OFFLINE";
@@ -202,6 +209,8 @@ export default function PostureDashboard() {
           </div>
           {backendOnline ? (
             <div className="w-full bg-slate-50 flex items-center justify-center">
+              {/* MJPEG stream from the backend: next/image cannot render it */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={`${API_BASE}/video_feed`}
                 alt="Posture Feed"
@@ -214,7 +223,7 @@ export default function PostureDashboard() {
                 {Icons.video}
               </div>
               <p className="text-sm font-semibold text-slate-400">Camera feed unavailable</p>
-              <p className="text-xs text-slate-300">Start the backend at localhost:8000</p>
+              <p className="text-xs text-slate-300">Start the backend at {API_BASE}</p>
             </div>
           )}
         </div>
@@ -238,6 +247,8 @@ export default function PostureDashboard() {
               {stateKey === "BAD" && "Prolonged bad posture. Please correct."}
               {stateKey === "CRITICAL" && "Extended poor posture — take a break!"}
               {stateKey === "AWAY" && "User is standing or away from desk."}
+              {stateKey === "NO_PERSON" && "No one in view. Sit side-on to the camera."}
+              {stateKey === "TRACKING" && "Looking for ear, shoulder and hip…"}
               {stateKey === "OFFLINE" && "Backend is not running."}
             </p>
           </div>

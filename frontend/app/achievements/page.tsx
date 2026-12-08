@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useMemo } from "react";
 
-const API_BASE = "http://localhost:8000";
+import { API_BASE, toDateKey, parseDateKey, daysAgo } from "../lib/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface DayData {
@@ -17,8 +17,7 @@ function generateMockHistory(): History {
     const result: History = {};
     const scores = [82, 78, 91, 65, 88, 74, 95, 51, 83, 79, 88, 92, 85, 70];
     for (let i = 0; i < scores.length; i++) {
-        const d = new Date(2026, 2, 9 - i); // count back from today
-        const key = d.toISOString().slice(0, 10);
+        const key = toDateKey(daysAgo(i)); // count back from today
         const total = 25000;
         const good = (scores[i] / 100) * total;
         const bad = total - good;
@@ -41,9 +40,9 @@ function computeStats(history: History) {
     let bestStreak = 0;
     let tempStreak = 0;
     let prevDate: Date | null = null;
-    let totalDays = sorted.length;
-    let activeDays = sorted.filter(([, d]) => d.total_sitting_seconds > 0).length;
-    let perfectDays = sorted.filter(([, d]) => d.ergonomic_score >= 95).length;
+    const totalDays = sorted.length;
+    const activeDays = sorted.filter(([, d]) => d.total_sitting_seconds > 0).length;
+    const perfectDays = sorted.filter(([, d]) => d.ergonomic_score >= 95).length;
     let criticalFreeDays = 0;
     let criticalFreeStreak = 0;
     let bestCritFreeStreak = 0;
@@ -53,7 +52,7 @@ function computeStats(history: History) {
         const [dateKey, day] = sorted[i];
         if (day.total_sitting_seconds === 0) break;
 
-        const date = new Date(dateKey);
+        const date = parseDateKey(dateKey);
         if (prevDate === null) {
             // First day — must be today or yesterday to count
             const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -72,7 +71,7 @@ function computeStats(history: History) {
     prevDate = null;
     for (const [dateKey, day] of [...sorted].reverse()) {
         if (day.total_sitting_seconds === 0) { tempStreak = 0; criticalFreeStreak = 0; prevDate = null; continue; }
-        const date = new Date(dateKey);
+        const date = parseDateKey(dateKey);
         if (prevDate !== null) {
             const diff = Math.round((date.getTime() - prevDate.getTime()) / 86400000);
             if (diff === 1) {
@@ -297,8 +296,7 @@ function StreakCalendar({ history }: { history: History }) {
     const cells = useMemo(() => {
         const result = [];
         for (let i = 27; i >= 0; i--) {
-            const d = new Date(2026, 2, 9 - i);
-            const key = d.toISOString().slice(0, 10);
+            const key = toDateKey(daysAgo(i));
             const day = history[key];
             const score = day?.ergonomic_score ?? 0;
             result.push({ key, score, has: !!day && day.total_sitting_seconds > 0 });
@@ -340,7 +338,7 @@ function StreakCalendar({ history }: { history: History }) {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function AchievementsPage() {
-    const [history, setHistory] = useState<History>(generateMockHistory());
+    const [history, setHistory] = useState<History>({});
     const [backendOnline, setBackendOnline] = useState(false);
     const [filter, setFilter] = useState<"all" | "streak" | "quality" | "consistency">("all");
 
@@ -348,7 +346,7 @@ export default function AchievementsPage() {
         fetch(`${API_BASE}/history`)
             .then(r => r.json())
             .then((data: History) => { setHistory(data); setBackendOnline(true); })
-            .catch(() => setBackendOnline(false));
+            .catch(() => { setHistory(generateMockHistory()); setBackendOnline(false); });
     }, []);
 
     const stats = useMemo(() => computeStats(history), [history]);

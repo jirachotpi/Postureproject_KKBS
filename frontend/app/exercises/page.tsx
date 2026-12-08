@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 
-const API_BASE = "http://localhost:8000";
+import { API_BASE } from "../lib/api";
 
 // ─── Exercise Data ────────────────────────────────────────────────────────────
 interface Step { text: string }

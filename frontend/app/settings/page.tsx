@@ -1,7 +1,8 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 
-const API_BASE = "http://localhost:8000";
+import { API_BASE } from "../lib/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Settings {
@@ -204,11 +205,12 @@ export default function SettingsPage() {
     const [notifyPerm, setNotifyPerm] = useState<NotificationPermission>("default");
     const [saved, setSaved] = useState(false);
     const [cameraInput, setCameraInput] = useState("0");
-    const [backendOnline, setBackendOnline] = useState(false);
 
     useEffect(() => {
         // 1. Load local UI-only settings (notify, sounds, etc)
+        // localStorage only exists in the browser, so it is read after mount
         const s = loadSettings();
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setSettings(s);
         setCameraInput(s.cameraSource === "custom" ? s.cameraCustomUrl : s.cameraSource);
         
@@ -225,7 +227,6 @@ export default function SettingsPage() {
                 if (statusRes.ok) {
                     const status = await statusRes.json();
                     setCalibStatus({ is_calibrated: status.is_calibrated });
-                    setBackendOnline(true);
                 }
 
                 if (settingsRes.ok) {
@@ -243,7 +244,6 @@ export default function SettingsPage() {
                 }
             } catch (err) {
                 console.error("Failed to sync with backend:", err);
-                setBackendOnline(false);
             }
         }
         syncSettings();
@@ -302,8 +302,7 @@ export default function SettingsPage() {
     const handleCameraApply = async () => {
         const input = cameraInput.trim();
         const isIndex = ["0", "1", "2", "3"].includes(input);
-        
-        let sourceToSave = input;
+
         if (isIndex) { 
             update("cameraSource", input); 
             update("cameraCustomUrl", ""); 
@@ -331,9 +330,9 @@ export default function SettingsPage() {
             {/* ── Header ── */}
             <div className="mb-8 flex flex-col md:flex-row md:items-start md:justify-between gap-4">
                 <div>
-                    <a href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-indigo-500 transition mb-3">
+                    <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-indigo-500 transition mb-3">
                         ← Back to Dashboard
-                    </a>
+                    </Link>
                     <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight leading-none">
                         Configuration &{" "}
                         <span style={{ background: "linear-gradient(135deg,#4F7CFF,#A855F7)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
@@ -489,7 +488,7 @@ export default function SettingsPage() {
                                         calibStatus.is_calibrated ? "Calibrated" : "Not calibrated"}
                                 </p>
                                 <p className="text-xs text-slate-400 mt-0.5">
-                                    {calibStatus === null ? "Cannot reach backend at localhost:8000" :
+                                    {calibStatus === null ? `Cannot reach backend at ${API_BASE}` :
                                         calibStatus.is_calibrated ? "Body baseline recorded and ready" : "Please run calibration before use"}
                                 </p>
                             </div>
