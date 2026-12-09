@@ -133,8 +133,8 @@ class PostureConfig:
         self.filename = (filename or os.getenv("POSTURE_CONFIG_FILE")
                          or os.path.join(BASE_DIR, "config.json"))
         self.defaults = {
-            "slump_threshold": 15.0,
-            "fhp_threshold": 0.15,
+            "slump_threshold": 11.0,
+            "fhp_threshold": 0.29,
             "camera_source": "0"
         }
         self.data = self.defaults.copy()
@@ -174,7 +174,31 @@ def angle_3pts(a, b, c):
 # Side-on check: from a true side view both shoulders overlap horizontally.
 # A gap above this share of the torso length means the camera sees the user
 # at an angle, and the sagittal angles below are no longer reliable.
-SIDE_VIEW_MAX_SHOULDER_GAP = 0.35
+# 0.5 from test clips: clear side views gave up to 0.47 (MediaPipe guesses the
+# hidden far shoulder near the throat), people turned towards the camera 0.51-0.79.
+SIDE_VIEW_MAX_SHOULDER_GAP = 0.5
+
+
+class SideViewCheck:
+    """Is the camera side-on? Smoothed over the last `window` frames so one bad
+    landmark guess does not flash a warning. Frames where either shoulder is
+    hidden say nothing (from a true side view the far shoulder often is)."""
+
+    def __init__(self, window: int = 30):
+        self._votes: deque = deque(maxlen=window)
+
+    @property
+    def side_on(self) -> bool:
+        return sum(self._votes) * 2 >= len(self._votes) if self._votes else True
+
+    def update(self, lsh, rsh, sh, hip) -> bool:
+        torso = float(np.hypot(sh[0] - hip[0], sh[1] - hip[1]))
+        if lsh is not None and rsh is not None and torso > 0:
+            self._votes.append(abs(lsh[0] - rsh[0]) / torso <= SIDE_VIEW_MAX_SHOULDER_GAP)
+        return self.side_on
+
+    def reset(self):
+        self._votes.clear()
 
 
 def compute_posture_metrics(ear, sh, hip, elbow, lsh, rsh, facing_dir, torso):
@@ -188,21 +212,26 @@ def compute_posture_metrics(ear, sh, hip, elbow, lsh, rsh, facing_dir, torso):
                     against the horizontal. Clinical CVA uses C7 and the tragus;
                     MediaPipe has neither, so the shoulder stands in for C7.
                     Lower = more forward head (clinical cut-off is about 48-50 deg).
-    - slump_angle:  shoulder-hip line against the vertical, degrees
+    - slump_angle:  forward lean of the shoulder-hip line from the vertical, degrees.
+                    Leaning back (reclining against the backrest) counts as 0,
+                    not as slumping.
+    - trunk_lean:   the same angle signed: forward positive, backward negative
     - arm_raise:    hip-shoulder-elbow angle, degrees (0 if no elbow)
     - shoulder_sym: vertical left/right shoulder gap / torso length
     - shoulder_gap: horizontal left/right shoulder gap / torso length (side-on check)
     """
     fhp = (ear[0] - sh[0]) * facing_dir / torso
     cva = float(np.degrees(np.arctan2(sh[1] - ear[1], (ear[0] - sh[0]) * facing_dir)))
-    dx, dy = sh[0] - hip[0], sh[1] - hip[1]
-    slump = float(abs(90 - abs(np.degrees(np.arctan2(dy, dx)))))
+    # forward = shoulder ahead of the hip in the direction the user faces;
+    # image y grows downwards, so hip_y - sh_y > 0 when the shoulder is above the hip
+    lean = float(np.degrees(np.arctan2((sh[0] - hip[0]) * facing_dir, hip[1] - sh[1])))
+    slump = max(0.0, lean)
     arm = angle_3pts(hip, sh, elbow) if elbow else 0.0
     both = lsh is not None and rsh is not None
     sym = abs(lsh[1] - rsh[1]) / torso if both else 0.0
     gap = abs(lsh[0] - rsh[0]) / torso if both else 0.0
     return {
-        "fhp_ratio": float(fhp), "cva": cva, "slump_angle": slump,
+        "fhp_ratio": float(fhp), "cva": cva, "slump_angle": slump, "trunk_lean": lean,
         "arm_raise": float(arm), "shoulder_sym": float(sym), "shoulder_gap": float(gap),
     }
 
@@ -252,15 +281,18 @@ class MedianSmoother:
 class AdaptiveThresholds:
     """
     Stores per-metric warning/bad/critical thresholds.
-    Default values follow ergonomic industry standards.
+    Defaults (used until the user calibrates) were fitted on 256 side-view photos
+    (Kaggle "Sitting Posture Side-View 3-Keypoint"): warn = 90th percentile of
+    good-posture photos, crit = 90th percentile of bad-posture photos, bad = midway.
+    See backend/evaluation/README.md.
     After calibration, thresholds are personalised from the user's baseline.
     """
 
     def __init__(self):
-        self.fhp:          dict = {"warn": 0.10, "bad": 0.18, "crit": 0.28}
-        self.slump:        dict = {"warn": 10.0, "bad": 18.0, "crit": 28.0}
-        self.arm_raise:    dict = {"warn": 35.0, "bad": 55.0, "crit": 75.0}
-        self.shoulder_sym: dict = {"warn": 0.05, "bad": 0.10, "crit": 0.16}
+        self.fhp:          dict = {"warn": 0.29, "bad": 0.37, "crit": 0.45}
+        self.slump:        dict = {"warn": 11.0, "bad": 25.0, "crit": 40.0}
+        self.arm_raise:    dict = {"warn": 44.0, "bad": 57.0, "crit": 70.0}
+        self.shoulder_sym: dict = {"warn": 0.13, "bad": 0.18, "crit": 0.22}
         self._bufs: dict = {k: [] for k in ("fhp", "slump", "arm_raise", "shoulder_sym")}
         self.is_calibrated: bool = False
 
@@ -382,7 +414,11 @@ class ErgonomicStateMachine:
     WARN_SEC = 15.0
     BAD_SEC  = 30.0
     CRIT_SEC = 60.0
-    RISK_THRESHOLD = 28.0   # score > 28 / 100 is considered "problematic"
+    # score > 33 / 100 is "problematic". Fitted with the default thresholds above:
+    # recall and specificity stay balanced (kappa 0.66-0.68) from 33 to 37 on the
+    # fitting photos, and the low end is taken because the 15/30/60 s buffer
+    # already filters short false alarms.
+    RISK_THRESHOLD = 33.0
 
     def __init__(self):
         self.state: str = "GOOD"
@@ -604,6 +640,7 @@ class PostureMonitorApp:
         self.current_arm_elbow     = 0.0
         self.current_shoulder_sym  = 0.0
         self.current_cva           = 0.0
+        self.side_view             = SideViewCheck()
         self.camera_side_on        = True
         self.is_user_standing      = False
 
@@ -683,6 +720,8 @@ class PostureMonitorApp:
 
         if not res.pose_landmarks:
             self.current_state = "NO_PERSON"
+            self.side_view.reset()
+            self.camera_side_on = True
             self.current_risk_score = 0.0
             return frame
 
@@ -727,6 +766,7 @@ class PostureMonitorApp:
                 "elbow": elbow, "wrist": wrist,
                 "left_shoulder": lsh, "right_shoulder": rsh}
         draw_skeleton(frame, kpts, self.current_metric_states)
+        self.camera_side_on = self.side_view.update(lsh, rsh, sh, hip)
 
         # ── CALIBRATION ────────────────────────────────────────────
         if self.is_calibrating:
@@ -772,7 +812,6 @@ class PostureMonitorApp:
             self.current_arm_elbow   = float(angle_3pts(sh, elbow, wrist)) if (elbow and wrist) else 0.0
             # Shoulder symmetry: |left_y - right_y| / torso  (0 = perfectly level)
             self.current_shoulder_sym = m["shoulder_sym"]
-            self.camera_side_on       = m["shoulder_gap"] <= SIDE_VIEW_MAX_SHOULDER_GAP
 
             self.is_user_standing = bool((base_sh_y - sh[1]) > TL * 0.4)
 

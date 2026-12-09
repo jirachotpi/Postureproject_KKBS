@@ -104,7 +104,8 @@ def test_config_round_trip(tmp_path):
 def test_config_recovers_from_corrupt_file(tmp_path):
     path = tmp_path / "config.json"
     path.write_text("{not json")
-    assert PostureConfig(str(path)).data["slump_threshold"] == 15.0
+    cfg = PostureConfig(str(path))
+    assert cfg.data["slump_threshold"] == cfg.defaults["slump_threshold"]
 
 
 @pytest.fixture

@@ -23,6 +23,8 @@ interface Status {
   is_calibrating?: boolean;
   is_standing: boolean;
   camera_online?: boolean;
+  /** false when the shoulders are far apart horizontally: the camera sees the user at an angle */
+  camera_side_on?: boolean;
 }
 
 // ─── Palette ──────────────────────────────────────────────────────────────────
@@ -43,7 +45,7 @@ const METRIC_LABEL: Record<string, string> = {
 };
 
 function riskBand(score: number) {
-  if (score < 28) return { color: TONE.good, label: "Low risk" };
+  if (score <= 33) return { color: TONE.good, label: "Low risk" }; // engine RISK_THRESHOLD
   if (score < 50) return { color: TONE.warn, label: "Moderate" };
   if (score < 75) return { color: TONE.bad, label: "High" };
   return { color: TONE.crit, label: "Critical" };
@@ -159,6 +161,13 @@ export default function PostureDashboard() {
           Sit upright, side-on to the camera, for 5 seconds. Thresholds are then fitted to your body instead of the defaults.
         </Banner>
       )}
+      {live && status?.camera_side_on === false && status.state !== "NO_PERSON" && status.state !== "AWAY" && (
+        <Banner color={TONE.warn} icon={<IconVideo className="h-5 w-5" />} title="Camera is at an angle">
+          The camera should see you exactly from the side, about 1–1.5 m away at shoulder height.
+          Turn the camera or your chair: from an angle, slump and forward-head readings are not reliable
+          {calibrating ? ", and this calibration will be off" : ""}.
+        </Banner>
+      )}
       {calibrating && (
         <Banner color={TONE.accent} icon={<Spinner className="h-4 w-4" />} title="Calibrating…">
           Hold your best upright posture and stay still until this message disappears.
@@ -208,7 +217,7 @@ export default function PostureDashboard() {
             <StatTile label="FHP ratio" value={((status?.fhp_ratio ?? 0) * 100).toFixed(1)} unit="%"
               hint="Ear ahead of shoulder" icon={<IconActivity />} color={TONE.info} />
             <StatTile label="Slump" value={(status?.slump_angle ?? 0).toFixed(1)} unit="°"
-              hint="Torso lean from vertical" icon={<IconActivity />} color={TONE.away} />
+              hint="Forward lean (reclining = 0)" icon={<IconActivity />} color={TONE.away} />
             <StatTile label="Arm raise" value={(status?.arm_raise_angle ?? 0).toFixed(1)} unit="°"
               hint="Upper arm from torso" icon={<IconActivity />} color={TONE.bad} />
             <StatTile label="Shoulder sym." value={((status?.shoulder_sym ?? 0) * 100).toFixed(1)} unit="%"

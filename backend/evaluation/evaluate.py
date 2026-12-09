@@ -17,8 +17,17 @@ labels.csv (one row per image, or per labelled video segment):
              not frames
 - start_s, end_s  optional: for a video, the labelled segment; one frame is
              taken every --video-step seconds
-- cva_deg, trunk_deg  optional reference angles measured by hand (e.g. Kinovea);
+- cva_deg, trunk_deg  optional reference angles measured by hand (e.g. Kinovea):
+             the CVA proxy (shoulder-ear line vs horizontal) and the trunk's
+             forward lean from vertical (forward positive, reclining negative);
              when present the report adds MAE, Bland-Altman and ICC
+- ref_ear_x, ref_ear_y, ref_sh_x, ref_sh_y, ref_hip_x, ref_hip_y
+             optional hand-marked keypoints of the side facing the camera, as
+             fractions of the image width/height (0-1), for example from a
+             YOLO-Pose dataset (see evaluation/from_yolo.py). The report then adds
+             how far MediaPipe's points are from them, the reference angles
+             computed from them, and the live rule applied to them, which
+             separates pose-estimation errors from errors of the rule itself
 
 Each frame is scored on its own with the live engine's formulas
 (posture_engine.compute_posture_metrics + RiskScoreCalculator). The live
@@ -62,8 +71,8 @@ SCORES = {
 }
 
 
-def is_bad(label: str) -> bool:
-    return label.strip().lower() not in GOOD_LABELS
+def is_bad(label: str, good=GOOD_LABELS) -> bool:
+    return label.strip().lower() not in good
 
 
 def _num(v):
@@ -149,16 +158,62 @@ def score_frame(k, facing, th: AdaptiveThresholds) -> dict:
     return m
 
 
+REF_POINTS = ("ear", "sh", "hip")
+
+
+def reference_keypoints(row: dict, img) -> dict | None:
+    """Hand-marked ear/shoulder/hip in pixels, or None if any is missing."""
+    h, w = img.shape[:2]
+    pts = {}
+    for name in REF_POINTS:
+        x, y = _num(row.get(f"ref_{name}_x")), _num(row.get(f"ref_{name}_y"))
+        if math.isnan(x) or math.isnan(y):
+            return None
+        pts[name] = (x * w, y * h)
+    return pts
+
+
+def score_reference(ref: dict, k: dict, facing: int, th: AdaptiveThresholds) -> dict:
+    """Compare MediaPipe with hand-marked keypoints and apply the live rule to the
+    hand-marked ear/shoulder/hip (elbow and the shoulder pair stay MediaPipe's,
+    since the reference has no such points)."""
+    torso = math.hypot(ref["sh"][0] - ref["hip"][0], ref["sh"][1] - ref["hip"][1])
+    if torso <= 0:
+        return {}
+    out = {f"kp_err_{n}": math.hypot(k[n][0] - ref[n][0], k[n][1] - ref[n][1]) / torso
+           for n in REF_POINTS}
+    m = compute_posture_metrics(ref["ear"], ref["sh"], ref["hip"], k["elbow"],
+                                k["lsh"], k["rsh"], facing, torso)
+    risk, _ = RiskScoreCalculator().compute(m["fhp_ratio"], m["slump_angle"],
+                                            m["arm_raise"], m["shoulder_sym"], th)
+    out.update(ref_fhp=m["fhp_ratio"], ref_risk_score=risk,
+               ref_pred_bad=risk > ErgonomicStateMachine.RISK_THRESHOLD,
+               ref_cva_kp=m["cva"], ref_trunk_kp=m["trunk_lean"])
+    return out
+
+
+def keypoint_error_summary(rows) -> dict:
+    """Error per joint as a share of the hand-marked torso length; PCK@0.1 is the
+    share of frames within 10% of the torso (a common pose-estimation measure)."""
+    out = {}
+    for n in REF_POINTS:
+        e = np.array([r[f"kp_err_{n}"] for r in rows if f"kp_err_{n}" in r], float)
+        out[n] = ({"n": int(len(e)), "mean": float(e.mean()), "median": float(np.median(e)),
+                   "pck_0.1": float((e <= 0.1).mean()), "pck_0.2": float((e <= 0.2).mean())}
+                  if len(e) else {"n": 0})
+    return out
+
+
 # ---------------------------------------------------------------------
 # Report
 # ---------------------------------------------------------------------
-def classification_block(rows):
+def classification_block(rows, rules=("pred_bad", "any_metric_bad")):
     if not rows:
         return None
     y = [r["true_bad"] for r in rows]
     groups = [r["subject"] for r in rows] if all(r["subject"] for r in rows) else None
     out = {}
-    for rule in ("pred_bad", "any_metric_bad"):
+    for rule in rules:
         p = [r[rule] for r in rows]
         m = stats.binary_metrics(y, p)
         for key in ("accuracy", "f1", "recall", "specificity"):
@@ -172,7 +227,8 @@ def classification_block(rows):
     return out
 
 
-def evaluate(labels: Path, step: float, complexity: int, th: AdaptiveThresholds):
+def evaluate(labels: Path, step: float, complexity: int, th: AdaptiveThresholds,
+             good=GOOD_LABELS):
     base = labels.parent
     with labels.open(newline="", encoding="utf-8-sig") as f:
         table = list(csv.DictReader(f))
@@ -186,13 +242,22 @@ def evaluate(labels: Path, step: float, complexity: int, th: AdaptiveThresholds)
             for frame_id, img in iter_frames(row, base, step):
                 k, facing = keypoints(pose, img)
                 rec = {"frame": frame_id, "label": row["label"].strip(),
-                       "true_bad": is_bad(row["label"]), "subject": (row.get("subject") or "").strip(),
+                       "true_bad": is_bad(row["label"], good), "subject": (row.get("subject") or "").strip(),
                        "ref_cva": _num(row.get("cva_deg")), "ref_trunk": _num(row.get("trunk_deg"))}
+                ref = reference_keypoints(row, img)
+                rec["has_ref_kp"] = ref is not None
                 if k is None:
                     failures[facing] = failures.get(facing, 0) + 1
                     rec["detected"] = False
                 else:
                     rec.update(score_frame(k, facing, th), detected=True)
+                    if ref is not None:
+                        rec.update(score_reference(ref, k, facing, th))
+                        # hand-measured angles win over ones computed from hand-marked points
+                        if math.isnan(rec["ref_cva"]) and "ref_cva_kp" in rec:
+                            rec["ref_cva"] = rec["ref_cva_kp"]
+                        if math.isnan(rec["ref_trunk"]) and "ref_trunk_kp" in rec:
+                            rec["ref_trunk"] = rec["ref_trunk_kp"]
                 results.append(rec)
                 print(f"\r{len(results)} frames", end="", file=sys.stderr)
     print(file=sys.stderr)
@@ -201,6 +266,7 @@ def evaluate(labels: Path, step: float, complexity: int, th: AdaptiveThresholds)
 
 def build_report(results: list, failures: dict, th: AdaptiveThresholds) -> dict:
     det = [r for r in results if r["detected"]]
+    with_ref = [r for r in det if "ref_pred_bad" in r]
     report = {
         "frames": len(results),
         "detected": len(det),
@@ -214,7 +280,14 @@ def build_report(results: list, failures: dict, th: AdaptiveThresholds) -> dict:
         "per_label": {},
         "angle_agreement": {
             "cva": stats.agreement([r["cva"] for r in det], [r["ref_cva"] for r in det]),
-            "trunk": stats.agreement([r["slump_angle"] for r in det], [r["ref_trunk"] for r in det]),
+            "trunk": stats.agreement([r["trunk_lean"] for r in det], [r["ref_trunk"] for r in det]),
+        },
+        "reference_keypoints": {
+            "frames_with_reference": sum(bool(r.get("has_ref_kp")) for r in results),
+            "detected_with_reference": len(with_ref),
+            "keypoint_error": keypoint_error_summary(with_ref),
+            # the same frames scored twice: MediaPipe's points vs hand-marked points
+            "classification": classification_block(with_ref, rules=("pred_bad", "ref_pred_bad")),
         },
     }
     for lab in sorted({r["label"] for r in results}):
@@ -270,6 +343,29 @@ def markdown(rep: dict) -> str:
         L.append(f"| {lab} | {v['frames']} | {v['detected']} | {_f(v['predicted_bad_rate'] * 100, 1)}% | "
                  f"{_f(v['mean_risk_score'], 1)} | {_f(v['mean_fhp_ratio'])} | {_f(v['mean_cva'], 1)} | "
                  f"{_f(v['mean_slump_angle'], 1)} | {_f(v['mean_arm_raise'], 1)} | {_f(v['mean_shoulder_sym'])} |")
+    refk = rep["reference_keypoints"]
+    if refk["frames_with_reference"]:
+        L += ["", "## Hand-marked keypoints", "",
+              f"Frames with hand-marked ear/shoulder/hip: {refk['frames_with_reference']}, "
+              f"of which MediaPipe found a pose in {refk['detected_with_reference']}.", "",
+              "Distance from MediaPipe's point to the hand-marked one, as a share of the torso length:", "",
+              "| Point | n | Mean | Median | Within 10% (PCK@0.1) | Within 20% |",
+              "| :-- | --: | --: | --: | --: | --: |"]
+        for name, e in refk["keypoint_error"].items():
+            if e["n"]:
+                L.append(f"| {name} | {e['n']} | {_f(e['mean'])} | {_f(e['median'])} | "
+                         f"{_f(e['pck_0.1'] * 100, 1)}% | {_f(e['pck_0.2'] * 100, 1)}% |")
+        blk = refk["classification"]
+        if blk:
+            L += ["", "The live rule on the same frames, from MediaPipe's points and from the hand-marked "
+                  "ones. If both rows are equally wrong, the rule or its thresholds are the problem, "
+                  "not the pose model.", "",
+                  "| Keypoints | n | Accuracy (95% CI) | Recall | Specificity | F1 | κ |",
+                  "| :-- | --: | :-- | --: | --: | --: | --: |"]
+            for rule, name in (("pred_bad", "MediaPipe"), ("ref_pred_bad", "Hand-marked")):
+                m = blk[rule]
+                L.append(f"| {name} | {m['n']} | {_f(m['accuracy'])} ({_f(m['accuracy_ci95'])}) | "
+                         f"{_f(m['recall'])} | {_f(m['specificity'])} | {_f(m['f1'])} | {_f(m['kappa'])} |")
     L += ["", "## Agreement with hand-measured angles", ""]
     for name, a in rep["angle_agreement"].items():
         if a.get("n", 0) < 2:
@@ -288,6 +384,9 @@ def main(argv=None):
     ap.add_argument("--video-step", type=float, default=0.5, help="seconds between sampled video frames")
     ap.add_argument("--model-complexity", type=int, choices=(0, 1, 2), default=1,
                     help="MediaPipe model: 0 lite, 1 full (live default), 2 heavy")
+    ap.add_argument("--good-labels", default=",".join(sorted(GOOD_LABELS)),
+                    help="comma-separated labels that count as good posture "
+                         "(e.g. add leaning_backward to treat reclining as fine)")
     ap.add_argument("--config", type=Path,
                     help="config.json whose calibrated thresholds to use (default: engine defaults)")
     a = ap.parse_args(argv)
@@ -296,11 +395,13 @@ def main(argv=None):
     if a.config:
         th.from_dict(json.loads(a.config.read_text(encoding="utf-8")).get("thresholds_data"))
 
-    results, report = evaluate(a.labels, a.video_step, a.model_complexity, th)
+    good = {g.strip().lower() for g in a.good_labels.split(",") if g.strip()}
+    results, report = evaluate(a.labels, a.video_step, a.model_complexity, th, good)
     a.out.mkdir(parents=True, exist_ok=True)
     cols = ["frame", "subject", "label", "true_bad", "detected", "pred_bad", "any_metric_bad", "risk_score",
-            "fhp_ratio", "cva", "slump_angle", "arm_raise", "shoulder_sym", "shoulder_gap", "side_on",
-            "ref_cva", "ref_trunk"]
+            "fhp_ratio", "cva", "slump_angle", "trunk_lean", "arm_raise", "shoulder_sym", "shoulder_gap",
+            "side_on", "ref_cva", "ref_trunk", "has_ref_kp", "kp_err_ear", "kp_err_sh", "kp_err_hip",
+            "ref_fhp", "ref_risk_score", "ref_pred_bad"]
     with (a.out / "predictions.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
         w.writeheader()

@@ -18,7 +18,7 @@
 | 📊 **Weighted Risk Score** | รวม 4 ตัวชี้วัด: คอยื่น (Forward Head) 30% · หลังค่อม (Slump) 35% · ยกแขน 20% · ไหล่เอียง 15% |
 | 🎯 **Personal calibration** | นั่งปกติ 5 วินาที ระบบเรียนรู้ค่าเฉลี่ยและส่วนเบี่ยงเบนของแต่ละคน แล้วตั้งเกณฑ์ใหม่ (mean + k·σ) โดยไม่ต่ำกว่าเกณฑ์มาตรฐาน |
 | ⏱️ **Time-buffered states** | GOOD → WARNING → BAD → CRITICAL ตามระยะเวลาที่นั่งผิดท่าต่อเนื่อง ไม่แจ้งเตือนจากการขยับชั่วคราว |
-| 🧍 **Auto side & stand detection** | เลือกด้านซ้าย/ขวาที่กล้องเห็นชัดกว่าอัตโนมัติ และหยุดนับเวลาเมื่อผู้ใช้ลุกขึ้นยืน |
+| 🧍 **Auto side & stand detection** | เลือกด้านซ้าย/ขวาที่กล้องเห็นชัดกว่าอัตโนมัติ หยุดนับเวลาเมื่อผู้ใช้ลุกขึ้นยืน และเตือนเมื่อกล้องไม่ได้มองจากด้านข้างตรงๆ |
 | 📈 **Analytics & Streaks** | สถิติรายวัน/สัปดาห์/เดือน, Ergonomic score, ปฏิทิน Streak และ Achievement badges |
 | 💾 **Works with or without MongoDB** | เก็บสถิติใน MongoDB ถ้าเชื่อมต่อได้ ถ้าไม่ได้จะบันทึกลง `backend/stats.json` แทน |
 | 🌗 **Light / dark theme** | สลับธีมขาว/ดำได้จาก Navbar ระบบจำค่าที่เลือกไว้ สีสถานะผ่านเกณฑ์ความคมชัด WCAG AA ทั้งสองธีม |
@@ -39,12 +39,12 @@ flowchart LR
 ### Risk score
 แต่ละตัวชี้วัดถูกแปลงเป็นคะแนน 0–100 แบบ piecewise linear:
 `0 → warn` ได้ 0–50 และ `warn → critical` ได้ 50–100 แล้วถ่วงน้ำหนักรวมกัน
-ถ้าคะแนนรวมเกิน 28 ต่อเนื่อง 15 / 30 / 60 วินาที สถานะจะเป็น WARNING / BAD / CRITICAL
+ถ้าคะแนนรวมเกิน 33 ต่อเนื่อง 15 / 30 / 60 วินาที สถานะจะเป็น WARNING / BAD / CRITICAL
 
 | ตัวชี้วัด | วิธีคำนวณ |
 | :--- | :--- |
 | Forward Head (FHP) | ระยะแนวนอน หู–ไหล่ ÷ ความยาวลำตัวตอน Calibrate |
-| Slump | มุมเอียงของเส้น ไหล่–สะโพก จากแนวตั้ง |
+| Slump | มุมที่เส้น ไหล่–สะโพก เอนไปข้างหน้าจากแนวตั้ง (เอนพิงพนักไปข้างหลังนับเป็น 0) |
 | Arm raise | มุม สะโพก–ไหล่–ศอก |
 | Shoulder symmetry | ความต่างแนวตั้งของไหล่ซ้าย–ขวา ÷ ความยาวลำตัว |
 
@@ -101,6 +101,13 @@ python main.py                  # http://localhost:8000
   (ตั้งแต่ 0.10.30 ถูกถอดออก) และเวอร์ชันนี้ต้องใช้ `numpy < 2` จึงล็อก `numpy==1.26.4` ไว้ด้วย
   ส่วน 0.10.13 ที่เคยใช้ถูกถอดออกจาก PyPI แล้ว
 - รัน backend โดยไม่เปิดกล้องได้ด้วย env `POSTURE_DISABLE_CAMERA=1` (ใช้ตอนพัฒนา frontend หรือรันเทสต์)
+- **เปลี่ยน port / host:** ใช้ env `PORT` (ค่าเริ่มต้น `8000`) และ `HOST` (ค่าเริ่มต้น `0.0.0.0`) เช่นเมื่อโปรแกรมอื่นใช้ port 8000 อยู่
+  แล้วชี้ frontend ไปที่ port ใหม่ด้วย `NEXT_PUBLIC_API_BASE` ใน `frontend/.env.local`
+  ```powershell
+  $env:PORT = "8001"; python main.py        # macOS/Linux: PORT=8001 python main.py
+  ```
+- `HOST=0.0.0.0` เปิดให้เครื่องอื่นในเครือข่ายเดียวกันเข้าถึงได้ **รวมถึงภาพจากกล้องที่ `/video_feed`**
+  ถ้าใช้บนเครื่องเดียว หรือใช้ Wi-Fi สาธารณะ ให้ตั้ง `HOST=127.0.0.1`
 
 ### 2. Frontend
 
@@ -122,7 +129,7 @@ npm run dev                     # http://localhost:3000
 | Endpoint | หน้าที่ |
 | :--- | :--- |
 | `GET /video_feed` | ภาพจากกล้องพร้อมโครงร่างท่าทาง (MJPEG) |
-| `GET /status` | สถานะท่านั่ง, risk score และค่าของแต่ละตัวชี้วัด |
+| `GET /status` | สถานะท่านั่ง, risk score, ค่าของแต่ละตัวชี้วัด, `cva_angle` และ `camera_side_on` (กล้องมองจากด้านข้างหรือไม่) |
 | `GET /health` | สถานะ backend, กล้อง และที่เก็บข้อมูล (mongodb / json) |
 | `POST /calibrate` | เริ่ม Calibrate 5 วินาที |
 | `GET /settings`, `POST /settings` | ดูและปรับเกณฑ์แจ้งเตือน (`slump_threshold`, `fhp_threshold`) |

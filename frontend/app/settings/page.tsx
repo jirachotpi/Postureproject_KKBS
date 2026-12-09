@@ -17,8 +17,8 @@ interface Settings {
 }
 
 const DEFAULT_SETTINGS: Settings = {
-    slumpThreshold: 15,
-    fhpThreshold: 0.15,
+    slumpThreshold: 11,
+    fhpThreshold: 0.29,
     browserNotify: false,
     soundAlert: true,
     alertIntervalMin: 10,
@@ -297,7 +297,7 @@ export default function SettingsPage() {
                         <Slider id="slump" label="Slump angle threshold" value={settings.slumpThreshold}
                             min={5} max={30} step={1} unit="°" onChange={v => update("slumpThreshold", v)} />
                         <Slider id="fhp" label="Forward head posture ratio" value={settings.fhpThreshold}
-                            min={0.05} max={0.40} step={0.01} unit="" format={v => v.toFixed(2)}
+                            min={0.05} max={0.50} step={0.01} unit="" format={v => v.toFixed(2)}
                             onChange={v => update("fhpThreshold", v)} />
                     </div>
                     <div className="mt-4">
