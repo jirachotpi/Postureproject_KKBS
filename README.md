@@ -7,6 +7,25 @@
 *Real-time side-view posture monitoring: MediaPipe pose estimation → personalised risk scoring → FastAPI → Next.js dashboard.*
 
 ![CI](https://github.com/jirachotpi/Postureproject_KKBS/actions/workflows/ci.yml/badge.svg)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
+
+![NangTrong dashboard](docs/screenshots/dashboard-th.png)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dashboard-en-dark.png" alt="Dashboard in English, dark theme"><br><sub>English · dark theme</sub></td>
+    <td width="50%"><img src="docs/screenshots/setup-guide.png" alt="First-run setup guide"><br><sub>Setup guide: บอกว่ากล้องมองเฉียง</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/analytics.png" alt="Analytics page"><br><sub>สถิติรายวัน</sub></td>
+    <td><img src="docs/screenshots/streaks.png" alt="Streaks and badges"><br><sub>ความต่อเนื่องและเหรียญรางวัล</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/exercises.png" alt="Exercises page"><br><sub>ท่ายืดเหยียด 9 ท่าพร้อมตัวจับเวลา</sub></td>
+  </tr>
+</table>
+
+<sub>ภาพหน้าจอจากข้อมูลตัวอย่าง: ภาพกล้องเป็นเฟรมจำลองที่วาดด้วยโค้ด overlay ตัวจริงของ backend และสถิติเป็นข้อมูลสุ่ม 1 เดือน</sub>
 
 ---
 
@@ -206,3 +225,7 @@ Specificity, F1, Cohen's κ พร้อมช่วงความเชื่�
 โปรเจกต์ทีม KKBS — หน้าเว็บ Dashboard พัฒนาต่อจาก
 [kittanu-t/Postureproject_KKBS_frontend](https://github.com/kittanu-t/Postureproject_KKBS_frontend)
 ซึ่งนำมารวมไว้ในโฟลเดอร์ `frontend/` ของ repo นี้
+
+## 📄 License
+
+[MIT](LICENSE)
