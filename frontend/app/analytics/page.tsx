@@ -1,8 +1,9 @@
 "use client";
 import { useState, useEffect, useMemo } from "react";
-import Link from "next/link";
 
 import { API_BASE, toDateKey } from "../lib/api";
+import { Badge, Banner, Card, CardHeader, EmptyState, PageHeader, ProgressBar, Segmented, Spinner, StatTile, TONE } from "../components/ui";
+import { IconAlert, IconChart, IconCheck, IconClock, IconStar, IconTrendDown, IconTrendUp } from "../components/icons";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface DayData {
@@ -47,41 +48,29 @@ function getStatusLabel(score: number): string {
     return "Critical";
 }
 
-// ─── Stat Card ────────────────────────────────────────────────────────────────
-function StatCard({ label, value, sub, accent }: { label: string; value: string; sub: string; accent: string }) {
-    return (
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 flex flex-col gap-1">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-widest">{label}</p>
-            <p className="text-3xl font-extrabold" style={{ color: accent }}>{value}</p>
-            <p className="text-xs text-slate-400">{sub}</p>
-        </div>
-    );
+function scoreColor(s: number) {
+    return s >= 75 ? TONE.good : s >= 50 ? TONE.warn : TONE.crit;
 }
 
-// ─── Donut Pie Chart ──────────────────────────────────────────────────────────
-interface PieSlice { label: string; value: number; color: string; bg: string }
+const STATUS_COLOR: Record<string, string> = { Good: TONE.good, Bad: TONE.warn, Critical: TONE.crit };
 
-function PieChart({ data }: { data: PieSlice[] }) {
+// ─── Donut Chart ──────────────────────────────────────────────────────────────
+interface PieSlice { label: string; value: number; color: string }
+
+function DonutChart({ data }: { data: PieSlice[] }) {
     const total = data.reduce((s, d) => s + d.value, 0);
-    if (total === 0) {
-        return (
-            <div className="flex items-center justify-center h-40 text-sm text-slate-400 font-medium">
-                No data yet — start monitoring to see breakdown
-            </div>
-        );
-    }
-
-    const cx = 80, cy = 80, r = 60, innerR = 40;
+    const cx = 80, cy = 80, r = 64, innerR = 46;
 
     function polar(angle: number, radius: number) {
         const rad = ((angle - 90) * Math.PI) / 180;
         return { x: cx + radius * Math.cos(rad), y: cy + radius * Math.sin(rad) };
     }
-
     function arc(start: number, end: number) {
-        const s = polar(start, r), e = polar(end, r);
-        const si = polar(start, innerR), ei = polar(end, innerR);
-        const lg = end - start > 180 ? 1 : 0;
+        // A full 360° arc collapses to nothing, so stop just short of it
+        const e0 = end - start >= 360 ? start + 359.99 : end;
+        const s = polar(start, r), e = polar(e0, r);
+        const si = polar(start, innerR), ei = polar(e0, innerR);
+        const lg = e0 - start > 180 ? 1 : 0;
         return `M${s.x} ${s.y} A${r} ${r} 0 ${lg} 1 ${e.x} ${e.y} L${ei.x} ${ei.y} A${innerR} ${innerR} 0 ${lg} 0 ${si.x} ${si.y}Z`;
     }
 
@@ -90,33 +79,34 @@ function PieChart({ data }: { data: PieSlice[] }) {
         const before = visible.slice(0, i).reduce((s, v) => s + v.value, 0);
         return { ...d, startAngle: (before / total) * 360, endAngle: ((before + d.value) / total) * 360 };
     });
+    const good = data.find(d => d.label === "Good")?.value ?? 0;
 
     return (
-        <div className="flex items-center gap-8">
-            <svg width={160} height={160} viewBox="0 0 160 160" className="flex-shrink-0 drop-shadow-sm">
-                {slices.map((s, i) => (
-                    <path key={i} d={arc(s.startAngle, s.endAngle)} fill={s.color} />
+        <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
+            <svg viewBox="0 0 160 160" className="h-40 w-40 shrink-0" role="img"
+                aria-label={total === 0 ? "No posture data today" : data.map(d => `${d.label} ${d.value.toFixed(1)}%`).join(", ")}>
+                <circle cx={cx} cy={cy} r={(r + innerR) / 2} fill="none" stroke={TONE.grid} strokeWidth={r - innerR} />
+                {slices.map((s) => (
+                    <path key={s.label} d={arc(s.startAngle, s.endAngle)} fill={s.color} stroke={TONE.surface} strokeWidth={1.5} />
                 ))}
-                <circle cx={cx} cy={cy} r={innerR - 2} fill="white" />
-                <text x={cx} y={cy - 5} textAnchor="middle" fill="#0F172A" fontSize={15} fontWeight="800">Today</text>
-                <text x={cx} y={cy + 13} textAnchor="middle" fill="#94A3B8" fontSize={9} fontWeight="500">POSTURE</text>
+                <text x={cx} y={cy + 2} textAnchor="middle" fill={TONE.fg} fontSize={24} fontWeight={600}
+                    style={{ fontFamily: "var(--font-mono)" }}>{total === 0 ? "—" : `${Math.round(good)}%`}</text>
+                <text x={cx} y={cy + 20} textAnchor="middle" fill={TONE.idle} fontSize={9} letterSpacing={1.2}>GOOD POSTURE</text>
             </svg>
-            <div className="flex flex-col gap-3 flex-1">
-                {data.map((d, i) => (
-                    <div key={i} className="flex flex-col gap-1.5">
-                        <div className="flex justify-between items-center">
-                            <div className="flex items-center gap-2">
-                                <div className="w-2 h-2 rounded-full" style={{ background: d.color }} />
-                                <span className="text-sm font-semibold text-slate-600">{d.label}</span>
-                            </div>
-                            <span className="text-sm font-extrabold" style={{ color: d.color }}>{d.value.toFixed(1)}%</span>
+            <ul className="w-full flex-1 space-y-3.5">
+                {data.map((d) => (
+                    <li key={d.label}>
+                        <div className="mb-1.5 flex items-center justify-between text-sm">
+                            <span className="flex items-center gap-2 text-muted">
+                                <span className="h-2 w-2 rounded-full" style={{ background: d.color }} aria-hidden="true" />
+                                {d.label}
+                            </span>
+                            <span className="font-mono text-fg tabular-nums">{d.value.toFixed(1)}%</span>
                         </div>
-                        <div className="h-1.5 rounded-full" style={{ background: d.bg }}>
-                            <div className="h-1.5 rounded-full" style={{ width: `${d.value}%`, background: d.color }} />
-                        </div>
-                    </div>
+                        <ProgressBar value={d.value} color={d.color} label={`${d.label} share of sitting time`} />
+                    </li>
                 ))}
-            </div>
+            </ul>
         </div>
     );
 }
@@ -124,72 +114,71 @@ function PieChart({ data }: { data: PieSlice[] }) {
 // ─── Line Chart ───────────────────────────────────────────────────────────────
 interface TrendPoint { day: string; good: number; bad: number; critical: number }
 
+const SERIES = [
+    { key: "good" as const, color: TONE.good, label: "Good", dash: undefined },
+    { key: "bad" as const, color: TONE.warn, label: "Warning + Bad", dash: "6 4" },
+    { key: "critical" as const, color: TONE.crit, label: "Critical", dash: "2 4" },
+];
+
 function LineChart({ data }: { data: TrendPoint[] }) {
-    if (data.length === 0) {
-        return (
-            <div className="flex items-center justify-center h-40 text-sm text-slate-400 font-medium">
-                No historical data yet
-            </div>
-        );
+    if (data.every(d => d.good + d.bad + d.critical === 0)) {
+        return <EmptyState icon={<IconChart className="h-5 w-5" />} title="No historical data yet"
+            body="Each day you use the monitor adds a point to this chart." />;
     }
 
-    const W = 560, H = 180, padX = 36, padY = 20;
-    const cW = W - padX * 2, cH = H - padY * 2;
+    const W = 640, H = 220, padL = 36, padR = 12, padT = 12, padB = 28;
+    const cW = W - padL - padR, cH = H - padT - padB;
     const n = data.length;
-
-    const xi = (i: number) => padX + (n > 1 ? (i / (n - 1)) * cW : cW / 2);
-    const yi = (v: number) => padY + cH - (v / 100) * cH;
-
-    const pts = (key: "good" | "bad" | "critical") =>
-        data.map((d, i) => `${xi(i)},${yi(d[key])}`).join(" ");
-
-    const lines = [
-        { key: "good" as const, color: "#4F7CFF", label: "Good" },
-        { key: "bad" as const, color: "#F59E0B", label: "Bad" },
-        { key: "critical" as const, color: "#F43F5E", label: "Critical" },
-    ];
+    const xi = (i: number) => padL + (n > 1 ? (i / (n - 1)) * cW : cW / 2);
+    const yi = (v: number) => padT + cH - (v / 100) * cH;
+    const pts = (key: "good" | "bad" | "critical") => data.map((d, i) => `${xi(i)},${yi(d[key])}`).join(" ");
+    const showLabel = (i: number) => n <= 10 || i % 5 === 0 || i === n - 1;
+    const goodArea = `M${xi(0)},${yi(data[0].good)} ` + data.map((d, i) => `L${xi(i)},${yi(d.good)}`).join(" ")
+        + ` L${xi(n - 1)},${padT + cH} L${xi(0)},${padT + cH} Z`;
 
     return (
         <div>
-            <svg width="100%" viewBox={`0 0 ${W} ${H}`} className="overflow-visible">
-                {/* Grid */}
+            <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" role="img"
+                aria-label={`Share of sitting time per day for the last ${n} days`}>
+                <defs>
+                    <linearGradient id="goodFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={TONE.good} stopOpacity={0.22} />
+                        <stop offset="100%" stopColor={TONE.good} stopOpacity={0} />
+                    </linearGradient>
+                </defs>
                 {[0, 25, 50, 75, 100].map((v) => (
                     <g key={v}>
-                        <line x1={padX} y1={yi(v)} x2={W - padX} y2={yi(v)} stroke="#E2E8F0" strokeWidth={1} />
-                        <text x={padX - 8} y={yi(v) + 4} textAnchor="end" fill="#94A3B8" fontSize={9} fontFamily="sans-serif">{v}%</text>
+                        <line x1={padL} y1={yi(v)} x2={W - padR} y2={yi(v)} stroke={TONE.grid} strokeWidth={1} />
+                        <text x={padL - 8} y={yi(v) + 3.5} textAnchor="end" fill={TONE.idle} fontSize={10}
+                            style={{ fontFamily: "var(--font-mono)" }}>{v}%</text>
                     </g>
                 ))}
-                {/* Area fills */}
-                {lines.map((l) => (
-                    <path key={`area-${l.key}`} d={(() => {
-                        const points = data.map((d, i) => ({ x: xi(i), y: yi(d[l.key]) }));
-                        const path = points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ");
-                        return `${path} L${xi(n - 1)},${padY + cH} L${padX},${padY + cH} Z`;
-                    })()} fill={l.color} opacity={0.08} />
+                <path d={goodArea} fill="url(#goodFill)" />
+                {SERIES.map((l) => (
+                    <polyline key={l.key} points={pts(l.key)} fill="none" stroke={l.color} strokeWidth={2}
+                        strokeDasharray={l.dash} strokeLinejoin="round" strokeLinecap="round" />
                 ))}
-                {/* Lines */}
-                {lines.map((l) => (
-                    <polyline key={l.key} points={pts(l.key)} fill="none" stroke={l.color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-                ))}
-                {/* Dots */}
-                {lines.map((l) => (
+                {n <= 10 && SERIES.map((l) => (
                     <g key={`dots-${l.key}`}>
                         {data.map((d, i) => (
-                            <circle key={`${l.key}-${i}`} cx={xi(i)} cy={yi(d[l.key])} r={4} fill="white" stroke={l.color} strokeWidth={2.5} />
+                            <circle key={i} cx={xi(i)} cy={yi(d[l.key])} r={3.5} fill={TONE.surface} stroke={l.color} strokeWidth={2}>
+                                <title>{`${d.day} · ${l.label}: ${d[l.key].toFixed(1)}%`}</title>
+                            </circle>
                         ))}
                     </g>
                 ))}
-                {/* X Labels */}
-                {data.map((d, i) => (
-                    <text key={i} x={xi(i)} y={H - 3} textAnchor="middle" fill="#94A3B8" fontSize={10} fontFamily="sans-serif">{d.day}</text>
+                {data.map((d, i) => showLabel(i) && (
+                    <text key={i} x={xi(i)} y={H - 6} textAnchor="middle" fill={TONE.idle} fontSize={10}>{d.day}</text>
                 ))}
             </svg>
-            <div className="flex gap-5 mt-4 justify-center">
-                {lines.map((l) => (
-                    <div key={l.key} className="flex items-center gap-1.5">
-                        <div className="w-4 h-1 rounded-full" style={{ background: l.color }} />
-                        <span className="text-xs font-semibold text-slate-500">{l.label}</span>
-                    </div>
+            <div className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-2">
+                {SERIES.map((l) => (
+                    <span key={l.key} className="flex items-center gap-2 text-xs text-muted">
+                        <svg width="20" height="4" aria-hidden="true">
+                            <line x1="0" y1="2" x2="20" y2="2" stroke={l.color} strokeWidth={2} strokeDasharray={l.dash} />
+                        </svg>
+                        {l.label}
+                    </span>
                 ))}
             </div>
         </div>
@@ -197,44 +186,27 @@ function LineChart({ data }: { data: TrendPoint[] }) {
 }
 
 // ─── Score Gauge ──────────────────────────────────────────────────────────────
-function ScoreGauge({ score }: { score: number }) {
+function ScoreGauge({ score, empty }: { score: number; empty?: boolean }) {
     const r = 54;
     const circ = Math.PI * r;
-    const progress = (score / 100) * circ;
-    const color = score >= 75 ? "#4F7CFF" : score >= 50 ? "#F59E0B" : "#F43F5E";
-    const grade = score >= 75 ? "Excellent" : score >= 50 ? "Fair" : "Poor";
+    const progress = empty ? 0 : (score / 100) * circ;
+    // No sitting time yet is not a "Poor" day
+    const color = empty ? TONE.idle : scoreColor(score);
+    const grade = empty ? "No data yet" : score >= 75 ? "Excellent" : score >= 50 ? "Fair" : "Poor";
 
     return (
         <div className="flex flex-col items-center">
-            <svg width={144} height={84} viewBox="0 0 144 84">
-                <path d="M 16 72 A 54 54 0 0 1 128 72" fill="none" stroke="#F1F5F9" strokeWidth={14} strokeLinecap="round" />
-                <path d="M 16 72 A 54 54 0 0 1 128 72" fill="none" stroke={color} strokeWidth={14} strokeLinecap="round"
-                    strokeDasharray={`${progress} ${circ}`} />
-                <text x={72} y={62} textAnchor="middle" fill="#0F172A" fontSize={28} fontWeight="800">{score}</text>
-                <text x={72} y={78} textAnchor="middle" fill="#94A3B8" fontSize={10}>/100</text>
+            <svg viewBox="0 0 144 84" className="w-full max-w-[200px]" role="img" aria-label={`Ergonomic score ${score} out of 100, ${grade}`}>
+                <path d="M 16 72 A 54 54 0 0 1 128 72" fill="none" stroke={TONE.grid} strokeWidth={12} strokeLinecap="round" />
+                <path d="M 16 72 A 54 54 0 0 1 128 72" fill="none" stroke={color} strokeWidth={12} strokeLinecap="round"
+                    strokeDasharray={`${progress} ${circ}`} strokeOpacity={progress < 1 ? 0 : 1} />
+                <text x={72} y={62} textAnchor="middle" fill={TONE.fg} fontSize={28} fontWeight={600}
+                    style={{ fontFamily: "var(--font-mono)" }}>{empty ? "—" : score}</text>
+                <text x={72} y={78} textAnchor="middle" fill={TONE.idle} fontSize={9} letterSpacing={1.2}>/ 100</text>
             </svg>
-            <span className="text-sm font-bold mt-1" style={{ color }}>{grade}</span>
+            <span className="mt-1 text-sm font-medium" style={{ color }}>{grade}</span>
         </div>
     );
-}
-
-// ─── Status Badge ─────────────────────────────────────────────────────────────
-function StatusBadge({ status }: { status: string }) {
-    const map: Record<string, string> = {
-        Good: "bg-blue-50 text-blue-600 border border-blue-200",
-        Bad: "bg-amber-50 text-amber-600 border border-amber-200",
-        Critical: "bg-rose-50 text-rose-500 border border-rose-200",
-    };
-    return (
-        <span className={`inline-flex items-center px-3 py-0.5 rounded-full text-xs font-bold ${map[status] ?? ""}`}>
-            {status}
-        </span>
-    );
-}
-
-// ─── Score Color ──────────────────────────────────────────────────────────────
-function scoreColor(s: number) {
-    return s >= 75 ? "#4F7CFF" : s >= 50 ? "#F59E0B" : "#F43F5E";
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
@@ -306,21 +278,14 @@ export default function AnalyticsPage() {
     const totalSittingSec = todayData?.total_sitting_seconds ?? 0;
     const goodSittingSec = todayData?.states.GOOD ?? 0;
 
-    // ── Today's breakdown for pie chart ──
+    // ── Today's breakdown for the donut ──
     const todayBreakdown: PieSlice[] = useMemo(() => {
-        if (!todayData || totalSittingSec === 0) return [
-            { label: "Good", value: 0, color: "#4F7CFF", bg: "#EEF2FF" },
-            { label: "Warning", value: 0, color: "#F59E0B", bg: "#FFFBEB" },
-            { label: "Bad", value: 0, color: "#F97316", bg: "#FFF7ED" },
-            { label: "Critical", value: 0, color: "#F43F5E", bg: "#FFF1F2" },
-        ];
-
-        const bd = todayData.breakdown;
+        const bd = todayData && totalSittingSec > 0 ? todayData.breakdown : {};
         return [
-            { label: "Good", value: bd.GOOD ?? 0, color: "#4F7CFF", bg: "#EEF2FF" },
-            { label: "Warning", value: bd.WARNING ?? 0, color: "#F59E0B", bg: "#FFFBEB" },
-            { label: "Bad", value: bd.BAD ?? 0, color: "#F97316", bg: "#FFF7ED" },
-            { label: "Critical", value: bd.CRITICAL ?? 0, color: "#F43F5E", bg: "#FFF1F2" },
+            { label: "Good", value: bd.GOOD ?? 0, color: TONE.good },
+            { label: "Warning", value: bd.WARNING ?? 0, color: TONE.warn },
+            { label: "Bad", value: bd.BAD ?? 0, color: TONE.bad },
+            { label: "Critical", value: bd.CRITICAL ?? 0, color: TONE.crit },
         ];
     }, [todayData, totalSittingSec]);
 
@@ -334,17 +299,19 @@ export default function AnalyticsPage() {
             d.setDate(d.getDate() - i);
             const key = toDateKey(d);
             const day = history[key];
+            // 30 weekday names would overlap, so the month view labels by day of month
+            const label = activeTab === "week" ? getDayLabel(key) : String(d.getDate());
 
             if (day && day.total_sitting_seconds > 0) {
                 const bd = day.breakdown;
                 result.push({
-                    day: getDayLabel(key),
+                    day: label,
                     good: bd.GOOD ?? 0,
                     bad: (bd.WARNING ?? 0) + (bd.BAD ?? 0),
                     critical: bd.CRITICAL ?? 0,
                 });
             } else {
-                result.push({ day: getDayLabel(key), good: 0, bad: 0, critical: 0 });
+                result.push({ day: label, good: 0, bad: 0, critical: 0 });
             }
         }
         return result;
@@ -357,6 +324,7 @@ export default function AnalyticsPage() {
             .sort(([a], [b]) => (a > b ? -1 : 1))
             .slice(0, 14)
             .map(([dateKey, day]) => ({
+                key: dateKey,
                 date: formatDateDisplay(dateKey),
                 duration: formatDuration(day.total_sitting_seconds),
                 score: Math.round(day.ergonomic_score),
@@ -398,258 +366,127 @@ export default function AnalyticsPage() {
         return recentBad < earlierBad;
     }, [dailyTrends]);
 
-    // ── Loading state ──
     if (loading) {
         return (
-            <main className="min-h-screen p-6 md:p-10 flex items-center justify-center"
-                style={{ background: "linear-gradient(145deg, #F0F4FF 0%, #FAF5FF 50%, #F0FDF4 100%)", fontFamily: "var(--font-jakarta, 'Plus Jakarta Sans', sans-serif)" }}>
-                <div className="flex flex-col items-center gap-4">
-                    <div className="w-10 h-10 border-3 border-indigo-200 border-t-indigo-500 rounded-full animate-spin" />
-                    <p className="text-sm font-semibold text-slate-400">Loading analytics…</p>
-                </div>
-            </main>
+            <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-muted" role="status">
+                <Spinner className="h-6 w-6 text-accent" />
+                <p className="text-sm">Loading analytics…</p>
+            </div>
         );
     }
 
     return (
-        <main
-            className="min-h-screen p-6 md:p-10"
-            style={{
-                background: "linear-gradient(145deg, #F0F4FF 0%, #FAF5FF 50%, #F0FDF4 100%)",
-                fontFamily: "var(--font-jakarta, 'Plus Jakarta Sans', sans-serif)",
-            }}
-        >
-            {/* ── Header ── */}
-            <div className="mb-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                <div>
-                    <Link
-                        href="/"
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-indigo-500 transition mb-3"
-                    >
-                        ← Back to Dashboard
-                    </Link>
-                    <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight leading-none">
-                        Historical{" "}
-                        <span
-                            style={{
-                                background: "linear-gradient(135deg, #4F7CFF 0%, #A855F7 100%)",
-                                WebkitBackgroundClip: "text",
-                                WebkitTextFillColor: "transparent",
-                            }}
-                        >
-                            Analytics
-                        </span>
-                    </h1>
-                    <p className="text-slate-500 mt-2 text-sm font-medium">
-                        {backendOnline
-                            ? "ภาพรวมพฤติกรรมการนั่งของคุณ · ข้อมูลจริงจาก Backend"
-                            : "ภาพรวมพฤติกรรมการนั่งของคุณ · Backend ออฟไลน์"}
-                    </p>
-                </div>
+        <>
+            <PageHeader
+                title="Analytics"
+                description="ภาพรวมพฤติกรรมการนั่งของคุณ — how much of your sitting time was in good posture, day by day."
+                actions={
+                    <Segmented label="Time range" value={activeTab} onChange={setActiveTab}
+                        options={[{ value: "week", label: "7 days" }, { value: "month", label: "30 days" }] as const} />
+                }
+            />
 
-                {/* Tab switcher */}
-                <div className="flex items-center gap-1.5 bg-white rounded-xl p-1 border border-slate-200 shadow-sm self-start md:self-auto">
-                    {(["week", "month"] as const).map((t) => (
-                        <button
-                            key={t}
-                            onClick={() => setActiveTab(t)}
-                            className={`px-5 py-2 rounded-lg text-sm font-semibold transition-all ${activeTab === t
-                                ? "text-white shadow-sm"
-                                : "text-slate-500 hover:text-slate-700"
-                                }`}
-                            style={
-                                activeTab === t
-                                    ? { background: "linear-gradient(135deg, #4F7CFF, #A855F7)" }
-                                    : {}
-                            }
-                        >
-                            {t === "week" ? "This Week" : "This Month"}
-                        </button>
-                    ))}
-                </div>
-            </div>
-
-            {/* ── Backend offline banner ── */}
             {!backendOnline && (
-                <div className="mb-6 p-4 rounded-2xl border border-amber-200 bg-amber-50 flex items-center gap-4">
-                    <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-500 flex items-center justify-center flex-shrink-0">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5">
-                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                            <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
-                        </svg>
-                    </div>
-                    <div>
-                        <p className="text-sm font-extrabold text-amber-700">Backend Offline</p>
-                        <p className="text-xs text-amber-500 mt-0.5">ไม่สามารถเชื่อมต่อกับ backend ที่ {API_BASE} — กรุณาเปิด backend ก่อน</p>
-                    </div>
-                </div>
+                <Banner color={TONE.warn} icon={<IconAlert className="h-5 w-5" />} title="Backend offline">
+                    ไม่สามารถเชื่อมต่อกับ backend ที่ <code className="font-mono">{API_BASE}</code> — start the backend to load your history.
+                </Banner>
             )}
 
-            {/* ── Top Mini Stats ── */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                <StatCard label="Total Sessions" value={`${aggregateStats.totalSessions}`} sub={activeTab === "week" ? "This week" : "This month"} accent="#4F7CFF" />
-                <StatCard label="Good Posture" value={formatDuration(goodSittingSec)} sub="Today" accent="#22C55E" />
-                <StatCard label="Total Sitting" value={formatDuration(totalSittingSec)} sub="Today" accent="#0F172A" />
-                <StatCard label="Avg. Score" value={`${aggregateStats.avgScore}`} sub="All time" accent="#A855F7" />
+            {/* ── KPI strip ── */}
+            <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <StatTile label="Active days" value={aggregateStats.totalSessions}
+                    hint={activeTab === "week" ? "Last 7 days" : "Last 30 days"} icon={<IconChart />} color={TONE.accent} />
+                <StatTile label="Good posture" value={formatDuration(goodSittingSec)} hint="Today"
+                    icon={<IconCheck />} color={TONE.good} />
+                <StatTile label="Total sitting" value={formatDuration(totalSittingSec)} hint="Today"
+                    icon={<IconClock />} color={TONE.info} />
+                <StatTile label="Average score" value={aggregateStats.avgScore} unit="/100" hint="All recorded days"
+                    icon={<IconStar />} color={TONE.away} />
             </div>
 
-            {/* ── Top Row: Score + Breakdown ── */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+            {/* ── Score + breakdown ── */}
+            <div className="mb-5 grid gap-5 lg:grid-cols-3">
+                <Card className="flex flex-col p-5">
+                    <CardHeader title="Today's ergonomic score" description="คะแนนสุขภาพการนั่งวันนี้" />
+                    <div className="flex flex-1 items-center justify-center py-6">
+                        <ScoreGauge score={Math.round(ergScore)} empty={totalSittingSec === 0} />
+                    </div>
+                    <dl className="space-y-2.5 border-t border-line pt-4 text-sm">
+                        <div className="flex justify-between">
+                            <dt className="text-muted">Good posture</dt>
+                            <dd className="font-mono text-good tabular-nums">{formatDuration(goodSittingSec)}</dd>
+                        </div>
+                        <div className="flex justify-between">
+                            <dt className="text-muted">Total sitting</dt>
+                            <dd className="font-mono text-fg tabular-nums">{formatDuration(totalSittingSec)}</dd>
+                        </div>
+                    </dl>
+                </Card>
 
-                {/* Ergonomic Score */}
-                <div className="bg-white rounded-3xl border border-slate-100 p-7 shadow-sm flex flex-col gap-5">
-                    <div>
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Daily Ergonomic Score</p>
-                        <p className="text-slate-500 text-xs mt-0.5">คะแนนสุขภาพการนั่งวันนี้</p>
+                <Card className="p-5 lg:col-span-2">
+                    <CardHeader title="Posture breakdown" description="สัดส่วนเวลาการนั่งวันนี้"
+                        action={<Badge color={backendOnline ? TONE.accent : TONE.idle} dot pulse={backendOnline}>
+                            {backendOnline ? "Live" : "Offline"}</Badge>} />
+                    <div className="mt-6">
+                        <DonutChart data={todayBreakdown} />
                     </div>
-                    <div className="flex flex-col items-center py-2">
-                        <ScoreGauge score={Math.round(ergScore)} />
-                    </div>
-                    <div className="space-y-3 pt-1 border-t border-slate-100">
-                        <div className="flex justify-between items-center text-sm">
-                            <span className="text-slate-500 font-medium">Good posture</span>
-                            <span className="font-bold text-green-500">{formatDuration(goodSittingSec)}</span>
-                        </div>
-                        <div className="flex justify-between items-center text-sm">
-                            <span className="text-slate-500 font-medium">Total sitting</span>
-                            <span className="font-bold text-slate-700">{formatDuration(totalSittingSec)}</span>
-                        </div>
-                        <div className="w-full bg-slate-100 rounded-full h-2">
-                            <div
-                                className="h-2 rounded-full transition-all duration-700"
-                                style={{
-                                    width: `${Math.min(ergScore, 100)}%`,
-                                    background: "linear-gradient(90deg, #4F7CFF, #A855F7)",
-                                }}
-                            />
-                        </div>
-                    </div>
-                </div>
-
-                {/* Daily Posture Breakdown */}
-                <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-100 p-7 shadow-sm">
-                    <div className="flex items-start justify-between mb-6">
-                        <div>
-                            <h2 className="text-lg font-extrabold text-slate-900">Daily Posture Breakdown</h2>
-                            <p className="text-slate-400 text-xs mt-0.5 font-medium">สัดส่วนเวลาการนั่งวันนี้</p>
-                        </div>
-                        <span className="text-xs font-bold bg-indigo-50 text-indigo-500 border border-indigo-200 px-3 py-1 rounded-full">
-                            {backendOnline ? "Live" : "Offline"}
-                        </span>
-                    </div>
-                    <PieChart data={todayBreakdown} />
-
-                    {/* Summary chips */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
-                        {todayBreakdown.map((d) => (
-                            <div
-                                key={d.label}
-                                className="rounded-2xl p-4 text-center border"
-                                style={{ background: d.bg, borderColor: d.color + "30" }}
-                            >
-                                <p className="text-2xl font-extrabold" style={{ color: d.color }}>{d.value.toFixed(1)}%</p>
-                                <p className="text-xs font-semibold mt-0.5" style={{ color: d.color + "aa" }}>{d.label}</p>
-                            </div>
-                        ))}
-                    </div>
-                </div>
+                </Card>
             </div>
 
-            {/* ── Daily Trends ── */}
-            <div className="bg-white rounded-3xl border border-slate-100 p-7 shadow-sm mb-6">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
-                    <div>
-                        <h2 className="text-lg font-extrabold text-slate-900">Daily Trends</h2>
-                        <p className="text-slate-400 text-xs mt-0.5 font-medium">พัฒนาการการนั่งในแต่ละวัน (% ของเวลานั่งทั้งหมด)</p>
-                    </div>
-                    {trendImproving !== null && (
-                        <div className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border ${trendImproving
-                            ? "text-emerald-600 bg-emerald-50 border-emerald-200"
-                            : "text-amber-600 bg-amber-50 border-amber-200"
-                            }`}>
-                            <svg viewBox="0 0 12 12" className={`w-3 h-3 fill-current ${trendImproving ? "" : "rotate-180"}`}>
-                                <path d="M6 1L10 8H2z" transform="rotate(180,6,6)" />
-                            </svg>
-                            {trendImproving ? "Bad posture improving" : "Bad posture increasing"}
-                        </div>
-                    )}
+            {/* ── Daily trends ── */}
+            <Card className="mb-5 p-5">
+                <CardHeader title="Daily trends" description="พัฒนาการการนั่งในแต่ละวัน (% of sitting time)"
+                    action={trendImproving !== null && (
+                        <Badge color={trendImproving ? TONE.good : TONE.warn}>
+                            {trendImproving ? <IconTrendDown className="h-3.5 w-3.5" /> : <IconTrendUp className="h-3.5 w-3.5" />}
+                            {trendImproving ? "Bad posture decreasing" : "Bad posture increasing"}
+                        </Badge>
+                    )} />
+                <div className="mt-6">
+                    <LineChart data={dailyTrends} />
                 </div>
-                <LineChart data={dailyTrends} />
-            </div>
+            </Card>
 
-            {/* ── Daily Logs ── */}
-            <div className="bg-white rounded-3xl border border-slate-100 p-7 shadow-sm">
-                <div className="flex items-center justify-between mb-6">
-                    <div>
-                        <h2 className="text-lg font-extrabold text-slate-900">Daily Summary</h2>
-                        <p className="text-slate-400 text-xs mt-0.5 font-medium">บันทึกผลการนั่งรายวัน</p>
-                    </div>
-                    <span className="text-xs font-bold text-slate-400 bg-slate-50 border border-slate-200 px-3 py-1 rounded-full">
-                        {dailyLogs.length} days
-                    </span>
+            {/* ── Daily logs ── */}
+            <Card className="overflow-hidden">
+                <div className="p-5">
+                    <CardHeader title="Daily summary" description="บันทึกผลการนั่งรายวัน (last 14 recorded days)"
+                        action={<Badge>{dailyLogs.length} days</Badge>} />
                 </div>
                 {dailyLogs.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-12 gap-3">
-                        <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-300">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6">
-                                <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
-                            </svg>
-                        </div>
-                        <p className="text-sm font-semibold text-slate-400">No daily records yet</p>
-                        <p className="text-xs text-slate-300">Start using the posture monitor to build your history</p>
-                    </div>
+                    <EmptyState icon={<IconChart className="h-5 w-5" />} title="No daily records yet"
+                        body="Start using the posture monitor to build your history." />
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
+                        <table className="w-full min-w-[640px] text-sm">
                             <thead>
-                                <tr>
-                                    {["Date", "Duration", "Good Time", "Bad Time", "Score", "Status"].map((h) => (
-                                        <th key={h} className="text-left pb-3 text-xs font-bold text-slate-400 uppercase tracking-wider pr-4">
-                                            {h}
-                                        </th>
+                                <tr className="border-y border-line bg-bg/40">
+                                    {["Date", "Duration", "Good time", "Off-posture", "Score", "Status"].map((h) => (
+                                        <th key={h} scope="col" className="px-5 py-2.5 text-left text-xs font-medium text-subtle">{h}</th>
                                     ))}
                                 </tr>
                             </thead>
-                            <tbody>
-                                {dailyLogs.map((log, i) => (
-                                    <tr
-                                        key={i}
-                                        className="border-t border-slate-50 hover:bg-slate-50/70 transition-colors"
-                                    >
-                                        <td className="py-3.5 pr-4 text-slate-600 font-medium text-sm">{log.date}</td>
-                                        <td className="py-3.5 pr-4 font-bold text-slate-800 text-sm">{log.duration}</td>
-                                        <td className="py-3.5 pr-4 text-emerald-500 font-semibold text-sm">{log.goodTime}</td>
-                                        <td className="py-3.5 pr-4 text-amber-500 font-semibold text-sm">{log.badTime}</td>
-                                        <td className="py-3.5 pr-4">
-                                            <div className="flex items-center gap-2">
-                                                <div className="w-20 bg-slate-100 rounded-full h-1.5">
-                                                    <div
-                                                        className="h-1.5 rounded-full"
-                                                        style={{ width: `${log.score}%`, background: scoreColor(log.score) }}
-                                                    />
-                                                </div>
-                                                <span className="font-extrabold text-xs" style={{ color: scoreColor(log.score) }}>
-                                                    {log.score}
-                                                </span>
+                            <tbody className="divide-y divide-line">
+                                {dailyLogs.map((log) => (
+                                    <tr key={log.key} className="transition-colors hover:bg-surface-2/50">
+                                        <td className="px-5 py-3 text-fg">{log.date}</td>
+                                        <td className="px-5 py-3 font-mono text-muted tabular-nums">{log.duration}</td>
+                                        <td className="px-5 py-3 font-mono text-good tabular-nums">{log.goodTime}</td>
+                                        <td className="px-5 py-3 font-mono text-warn tabular-nums">{log.badTime}</td>
+                                        <td className="px-5 py-3">
+                                            <div className="flex items-center gap-3">
+                                                <ProgressBar value={log.score} color={scoreColor(log.score)} label={`Score ${log.score}`} className="w-20" />
+                                                <span className="font-mono text-xs text-fg tabular-nums">{log.score}</span>
                                             </div>
                                         </td>
-                                        <td className="py-3.5">
-                                            <StatusBadge status={log.status} />
-                                        </td>
+                                        <td className="px-5 py-3"><Badge color={STATUS_COLOR[log.status]}>{log.status}</Badge></td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
                     </div>
                 )}
-            </div>
-
-            {/* Footer */}
-            <p className="text-center text-xs text-slate-400 mt-8 font-medium">
-                {backendOnline
-                    ? "OhO Posture Monitor · Live data from backend"
-                    : "OhO Posture Monitor · Backend offline — no data available"}
-            </p>
-        </main>
+            </Card>
+        </>
     );
 }

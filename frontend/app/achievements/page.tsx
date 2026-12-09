@@ -2,6 +2,8 @@
 import { useState, useEffect, useMemo } from "react";
 
 import { API_BASE, toDateKey, parseDateKey, daysAgo } from "../lib/api";
+import { Badge, Banner, Card, CardHeader, PageHeader, ProgressBar, Segmented, StatTile, TONE, alpha, cx } from "../components/ui";
+import { IconActivity, IconAlert, IconAward, IconCheck, IconFlame, IconLock, IconStar, IconTrophy } from "../components/icons";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface DayData {
@@ -197,34 +199,19 @@ const BADGES: BadgeDef[] = [
     },
 ];
 
+
 // ─── Tier styles ─────────────────────────────────────────────────────────────
-const TIER: Record<BadgeTier, { label: string; accent: string; border: string; bg: string; ring: string }> = {
-    bronze: { label: "Bronze", accent: "#B45309", border: "#FDE68A", bg: "#FFFBEB", ring: "#F59E0B" },
-    silver: { label: "Silver", accent: "#475569", border: "#CBD5E1", bg: "#F8FAFC", ring: "#94A3B8" },
-    gold: { label: "Gold", accent: "#92400E", border: "#FCD34D", bg: "#FEFCE8", ring: "#EAB308" },
-    platinum: { label: "Platinum", accent: "#4F46E5", border: "#C7D2FE", bg: "#EEF2FF", ring: "#6366F1" },
+const TIER: Record<BadgeTier, { label: string; color: string }> = {
+    bronze: { label: "Bronze", color: "var(--bronze)" },
+    silver: { label: "Silver", color: "var(--silver)" },
+    gold: { label: "Gold", color: "var(--gold)" },
+    platinum: { label: "Platinum", color: TONE.away },
 };
 
-// ─── SVG Badge Icons ─────────────────────────────────────────────────────────
-const BadgeIcons: Record<string, React.ReactNode> = {
-    streak: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6">
-            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" /><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
-            <path d="M4 22h16" /><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
-            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
-            <path d="M18 2H6v7a6 6 0 0 0 12 0V2z" />
-        </svg>
-    ),
-    quality: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6">
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-        </svg>
-    ),
-    consistency: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6">
-            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-        </svg>
-    ),
+const CATEGORY_ICON: Record<BadgeDef["category"], React.ReactNode> = {
+    streak: <IconTrophy className="h-5 w-5" />,
+    quality: <IconStar className="h-5 w-5" />,
+    consistency: <IconActivity className="h-5 w-5" />,
 };
 
 // ─── Badge Card ───────────────────────────────────────────────────────────────
@@ -234,102 +221,94 @@ function BadgeCard({ badge, unlocked, stats }: { badge: BadgeDef; unlocked: bool
     const pct = prog ? Math.round((prog.current / prog.max) * 100) : (unlocked ? 100 : 0);
 
     return (
-        <div className={`relative bg-white rounded-2xl border shadow-sm p-5 transition-all hover:shadow-md ${unlocked ? "" : "opacity-60"}`}
-            style={{ borderColor: unlocked ? tier.border : "#E2E8F0" }}>
-
-            {/* Tier ribbon */}
-            <div className="absolute top-3 right-3">
-                <span className="text-xs font-extrabold px-2 py-0.5 rounded-full border"
-                    style={{ color: tier.accent, borderColor: tier.border, background: tier.bg }}>
-                    {tier.label}
-                </span>
-            </div>
-
-            {/* Icon & title */}
-            <div className="flex items-start gap-4 mb-4">
-                <div className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 transition-all"
+        <div className={cx("flex flex-col rounded-xl border p-4 transition-colors duration-150",
+            unlocked ? "bg-surface-2/60 hover:bg-surface-2" : "border-line bg-bg/30")}
+            style={unlocked ? { borderColor: alpha(tier.color, 30) } : undefined}>
+            <div className="flex items-start gap-3">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl ring-1"
                     style={unlocked
-                        ? { background: tier.bg, color: tier.ring, boxShadow: `0 0 0 3px ${tier.border}` }
-                        : { background: "#F8FAFC", color: "#CBD5E1" }}>
-                    {BadgeIcons[badge.category]}
-                </div>
-                <div className="pt-0.5 pr-14">
-                    <h3 className="font-extrabold text-slate-900 text-sm leading-tight">{badge.title}</h3>
-                    <p className="text-xs text-slate-400 mt-1 leading-relaxed">{badge.desc}</p>
+                        ? { background: alpha(tier.color, 10), color: tier.color, ["--tw-ring-color" as string]: alpha(tier.color, 30) }
+                        : { background: TONE.surface, color: TONE.idle, ["--tw-ring-color" as string]: TONE.grid }}>
+                    {unlocked ? CATEGORY_ICON[badge.category] : <IconLock className="h-4 w-4" />}
+                </span>
+                <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                        <h3 className={cx("text-sm font-semibold leading-tight", unlocked ? "text-fg" : "text-muted")}>{badge.title}</h3>
+                        <Badge color={unlocked ? tier.color : TONE.idle}>{tier.label}</Badge>
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-subtle">{badge.desc}</p>
                 </div>
             </div>
 
-            {/* Progress */}
-            <div className="space-y-1.5">
-                <div className="flex justify-between items-center">
-                    <p className="text-xs font-semibold text-slate-400">{badge.requirement}</p>
-                    <span className="text-xs font-extrabold tabular-nums" style={{ color: unlocked ? tier.ring : "#94A3B8" }}>
+            <div className="mt-auto pt-4">
+                <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+                    <span className="truncate text-subtle">{badge.requirement}</span>
+                    <span className="flex shrink-0 items-center gap-1 font-mono tabular-nums" style={{ color: unlocked ? tier.color : TONE.idle }}>
+                        {unlocked && <IconCheck className="h-3.5 w-3.5" />}
                         {prog ? `${prog.current}/${prog.max}` : (unlocked ? "Done" : "—")}
                     </span>
                 </div>
-                <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-1.5 rounded-full transition-all duration-700"
-                        style={{
-                            width: `${pct}%`,
-                            background: unlocked
-                                ? `linear-gradient(90deg, ${tier.ring}, ${tier.ring}cc)`
-                                : "linear-gradient(90deg,#CBD5E1,#E2E8F0)"
-                        }} />
-                </div>
+                <ProgressBar value={pct} color={unlocked ? tier.color : TONE.idle} label={`${badge.title} progress`} />
             </div>
-
-            {/* Unlocked checkmark */}
-            {unlocked && (
-                <div className="absolute bottom-3 right-3 w-5 h-5 rounded-full flex items-center justify-center"
-                    style={{ background: tier.ring + "22", color: tier.ring }}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className="w-3 h-3">
-                        <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                </div>
-            )}
         </div>
     );
 }
 
 // ─── Streak Calendar ─────────────────────────────────────────────────────────
+const CAL_LEGEND = [
+    { color: TONE.good, label: "≥ 90" },
+    { color: TONE.info, label: "75–89" },
+    { color: TONE.warn, label: "60–74" },
+    { color: TONE.crit, label: "< 60" },
+    { color: TONE.grid, label: "No data" },
+];
+
 function StreakCalendar({ history }: { history: History }) {
     const cells = useMemo(() => {
         const result = [];
         for (let i = 27; i >= 0; i--) {
-            const key = toDateKey(daysAgo(i));
+            const date = daysAgo(i);
+            const key = toDateKey(date);
             const day = history[key];
             const score = day?.ergonomic_score ?? 0;
-            result.push({ key, score, has: !!day && day.total_sitting_seconds > 0 });
+            result.push({ key, date, score, has: !!day && day.total_sitting_seconds > 0 });
         }
         return result;
     }, [history]);
 
     const getColor = (score: number, has: boolean) => {
-        if (!has) return "#F1F5F9";
-        if (score >= 90) return "#22C55E";
-        if (score >= 75) return "#4F7CFF";
-        if (score >= 60) return "#F59E0B";
-        return "#F43F5E";
+        if (!has) return TONE.grid;
+        if (score >= 90) return TONE.good;
+        if (score >= 75) return TONE.info;
+        if (score >= 60) return TONE.warn;
+        return TONE.crit;
     };
 
     return (
         <div>
-            <div className="flex flex-wrap gap-1.5">
-                {cells.map(c => (
-                    <div key={c.key} title={`${c.key}${c.has ? ` — Score: ${c.score}` : " — No data"}`}
-                        className="w-7 h-7 rounded-lg flex items-center justify-center transition-all hover:scale-110 cursor-default"
-                        style={{ background: getColor(c.score, c.has) }}>
-                    </div>
+            <div className="mb-2 grid grid-cols-7 gap-1.5">
+                {cells.slice(0, 7).map(c => (
+                    <span key={c.key} className="text-center text-[10px] text-subtle">
+                        {c.date.toLocaleDateString("en-US", { weekday: "narrow" })}
+                    </span>
                 ))}
             </div>
-            <div className="flex items-center gap-4 mt-3">
-                {[{ color: "#22C55E", label: "Excellent (≥90)" }, { color: "#4F7CFF", label: "Good (75–89)" },
-                { color: "#F59E0B", label: "Fair (60–74)" }, { color: "#F43F5E", label: "Poor (<60)" },
-                { color: "#F1F5F9", label: "No data" }].map(l => (
-                    <div key={l.label} className="flex items-center gap-1.5">
-                        <div className="w-3 h-3 rounded-sm" style={{ background: l.color }} />
-                        <span className="text-xs text-slate-400 font-medium">{l.label}</span>
-                    </div>
+            <div className="grid grid-cols-7 gap-1.5">
+                {cells.map(c => {
+                    const label = `${c.key}: ${c.has ? `score ${Math.round(c.score)}` : "no data"}`;
+                    return (
+                        <div key={c.key} title={label} aria-label={label} role="img"
+                            className="aspect-square rounded-md ring-1 ring-inset ring-fg/5"
+                            style={{ background: getColor(c.score, c.has), opacity: c.has ? 0.9 : 1 }} />
+                    );
+                })}
+            </div>
+            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2">
+                {CAL_LEGEND.map(l => (
+                    <span key={l.label} className="flex items-center gap-1.5 text-xs text-subtle">
+                        <span className="h-2.5 w-2.5 rounded-sm" style={{ background: l.color }} aria-hidden="true" />
+                        {l.label}
+                    </span>
                 ))}
             </div>
         </div>
@@ -337,16 +316,25 @@ function StreakCalendar({ history }: { history: History }) {
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
+const CATEGORIES = [
+    { key: "all", label: "All" },
+    { key: "streak", label: "Streaks" },
+    { key: "quality", label: "Quality" },
+    { key: "consistency", label: "Consistency" },
+] as const;
+
 export default function AchievementsPage() {
     const [history, setHistory] = useState<History>({});
     const [backendOnline, setBackendOnline] = useState(false);
+    const [loaded, setLoaded] = useState(false);
     const [filter, setFilter] = useState<"all" | "streak" | "quality" | "consistency">("all");
 
     useEffect(() => {
         fetch(`${API_BASE}/history`)
             .then(r => r.json())
             .then((data: History) => { setHistory(data); setBackendOnline(true); })
-            .catch(() => { setHistory(generateMockHistory()); setBackendOnline(false); });
+            .catch(() => { setHistory(generateMockHistory()); setBackendOnline(false); })
+            .finally(() => setLoaded(true));
     }, []);
 
     const stats = useMemo(() => computeStats(history), [history]);
@@ -354,149 +342,82 @@ export default function AchievementsPage() {
     const unlockedCount = badges.filter(b => b.unlocked).length;
 
     const filtered = filter === "all" ? badges : badges.filter(b => b.category === filter);
-    const categories = [
-        { key: "all", label: "All" },
-        { key: "streak", label: "Streaks" },
-        { key: "quality", label: "Quality" },
-        { key: "consistency", label: "Consistency" },
-    ] as const;
+    const sorted = [...filtered].sort((a, b) => (b.unlocked ? 1 : 0) - (a.unlocked ? 1 : 0));
+
+    const categoryProgress = (["streak", "quality", "consistency"] as const).map(cat => {
+        const inCat = badges.filter(b => b.category === cat);
+        return { cat, done: inCat.filter(b => b.unlocked).length, total: inCat.length };
+    });
 
     return (
-        <main className="min-h-screen p-4 sm:p-6 md:p-8"
-            style={{ background: "linear-gradient(145deg,#F0F4FF 0%,#FAF5FF 50%,#F0FDF4 100%)", fontFamily: "var(--font-jakarta,'Plus Jakarta Sans',sans-serif)" }}>
+        <>
+            <PageHeader
+                title="Streaks & achievements"
+                description="Build the habit: keep a daily streak, avoid critical posture, and unlock badges along the way."
+            />
 
-            {/* ── Header ── */}
-            <div className="mb-7">
-                <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-none">
-                    Streaks &{" "}
-                    <span style={{ background: "linear-gradient(135deg,#F59E0B,#EF4444)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
-                        Achievements
-                    </span>
-                </h1>
-                <p className="text-slate-400 mt-2 text-sm font-medium">
-                    {backendOnline ? "Showing live data from backend" : "Showing demo data — start backend to load real history"}
-                </p>
+            {loaded && !backendOnline && (
+                <Banner color={TONE.warn} icon={<IconAlert className="h-5 w-5" />} title="Showing demo data">
+                    The backend at <code className="font-mono">{API_BASE}</code> is not reachable, so these numbers are sample history.
+                </Banner>
+            )}
+
+            {/* ── KPI strip ── */}
+            <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <StatTile label="Current streak" value={stats.currentStreak} unit=" days" hint="Consecutive active days"
+                    icon={<IconFlame />} color={TONE.bad} />
+                <StatTile label="Best streak" value={stats.bestStreak} unit=" days" hint="Personal record"
+                    icon={<IconTrophy />} color="var(--gold)" />
+                <StatTile label="Badges earned" value={`${unlockedCount}/${BADGES.length}`} hint="Achievements unlocked"
+                    icon={<IconAward />} color={TONE.away} />
+                <StatTile label="Average score" value={stats.avgScore} unit="/100" hint="Across all days"
+                    icon={<IconStar />} color={TONE.good} />
             </div>
 
-            {/* ── Hero Stats ── */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-                {[
-                    {
-                        label: "Current Streak",
-                        value: `${stats.currentStreak}d`,
-                        sub: "consecutive days",
-                        accent: "#F59E0B",
-                        bg: "#FFFBEB",
-                        icon: (
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5">
-                                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                            </svg>
-                        ),
-                    },
-                    {
-                        label: "Best Streak",
-                        value: `${stats.bestStreak}d`,
-                        sub: "personal record",
-                        accent: "#4F7CFF",
-                        bg: "#EEF2FF",
-                        icon: (
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5">
-                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                            </svg>
-                        ),
-                    },
-                    {
-                        label: "Badges Earned",
-                        value: `${unlockedCount}/${BADGES.length}`,
-                        sub: "achievements",
-                        accent: "#A855F7",
-                        bg: "#F5F3FF",
-                        icon: (
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5">
-                                <circle cx="12" cy="8" r="6" /><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
-                            </svg>
-                        ),
-                    },
-                    {
-                        label: "Avg. Score",
-                        value: `${stats.avgScore}`,
-                        sub: "across all days",
-                        accent: "#10B981",
-                        bg: "#F0FDF4",
-                        icon: (
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5">
-                                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-                            </svg>
-                        ),
-                    },
-                ].map(s => (
-                    <div key={s.label} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-                            style={{ background: s.bg, color: s.accent }}>
-                            {s.icon}
+            <div className="grid gap-5 lg:grid-cols-3">
+                {/* ── Calendar + category progress ── */}
+                <div className="space-y-5">
+                    <Card className="p-5">
+                        <CardHeader title="Posture calendar" description="Last 28 days · colour shows the ergonomic score"
+                            action={<Badge color={TONE.bad}><IconFlame className="h-3.5 w-3.5" />{stats.currentStreak}d</Badge>} />
+                        <div className="mt-5">
+                            <StreakCalendar history={history} />
                         </div>
-                        <div className="min-w-0">
-                            <p className="text-xs font-semibold text-slate-400 uppercase tracking-widest truncate">{s.label}</p>
-                            <p className="text-2xl font-extrabold text-slate-900 leading-none mt-0.5">{s.value}</p>
-                            <p className="text-xs text-slate-400 mt-0.5">{s.sub}</p>
-                        </div>
-                    </div>
-                ))}
-            </div>
+                    </Card>
 
-            {/* ── Streak calendar ── */}
-            <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-6 mb-6">
-                <div className="flex items-center justify-between mb-4">
-                    <div>
-                        <h2 className="font-extrabold text-slate-900 text-base">Posture Calendar</h2>
-                        <p className="text-xs text-slate-400 mt-0.5 font-medium">Last 28 days — colour indicates ergonomic score</p>
-                    </div>
-                    <div className="flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-full"
-                        style={{ background: "#FFF7ED", color: "#F59E0B" }}>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5">
-                            <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                        </svg>
-                        {stats.currentStreak} day streak
-                    </div>
+                    <Card className="p-5">
+                        <CardHeader title="Progress by category" />
+                        <ul className="mt-4 space-y-4">
+                            {categoryProgress.map(c => (
+                                <li key={c.cat}>
+                                    <div className="mb-1.5 flex items-center justify-between text-sm">
+                                        <span className="flex items-center gap-2 capitalize text-muted">
+                                            <span className="text-subtle [&>svg]:h-4 [&>svg]:w-4">{CATEGORY_ICON[c.cat]}</span>
+                                            {c.cat}
+                                        </span>
+                                        <span className="font-mono text-xs text-fg tabular-nums">{c.done}/{c.total}</span>
+                                    </div>
+                                    <ProgressBar value={(c.done / c.total) * 100} label={`${c.cat} badges unlocked`} />
+                                </li>
+                            ))}
+                        </ul>
+                    </Card>
                 </div>
-                <StreakCalendar history={history} />
-            </div>
 
-            {/* ── Badge filter + grid ── */}
-            <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-                    <div>
-                        <h2 className="font-extrabold text-slate-900 text-base">Badges</h2>
-                        <p className="text-xs text-slate-400 mt-0.5 font-medium">{unlockedCount} of {BADGES.length} unlocked</p>
+                {/* ── Badges ── */}
+                <Card className="p-5 lg:col-span-2">
+                    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <CardHeader title="Badges" description={`${unlockedCount} of ${BADGES.length} unlocked`} />
+                        <Segmented label="Badge category" value={filter} onChange={setFilter}
+                            options={CATEGORIES.map(c => ({ value: c.key, label: c.label }))} />
                     </div>
-
-                    {/* Filter tabs */}
-                    <div className="flex gap-2 flex-wrap">
-                        {categories.map(c => (
-                            <button key={c.key} onClick={() => setFilter(c.key)}
-                                className="px-4 py-1.5 rounded-full text-xs font-bold transition-all border"
-                                style={filter === c.key
-                                    ? { background: "linear-gradient(135deg,#4F7CFF,#A855F7)", color: "white", borderColor: "transparent" }
-                                    : { background: "white", color: "#64748B", borderColor: "#E2E8F0" }}>
-                                {c.label}
-                            </button>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        {sorted.map(badge => (
+                            <BadgeCard key={badge.id} badge={badge} unlocked={badge.unlocked} stats={stats} />
                         ))}
                     </div>
-                </div>
-
-                {/* Unlocked first */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {[...filtered].sort((a, b) => (b.unlocked ? 1 : 0) - (a.unlocked ? 1 : 0))
-                        .map(badge => (
-                            <BadgeCard key={badge.id} badge={badge} unlocked={badge.unlocked} stats={stats} />
-                        ))
-                    }
-                </div>
+                </Card>
             </div>
-
-            <p className="text-center text-xs text-slate-300 mt-8 font-medium">
-                ErgoSide Posture Monitor · Achievements computed from your session history
-            </p>
-        </main>
+        </>
     );
 }

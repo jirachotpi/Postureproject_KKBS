@@ -1,18 +1,29 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans_Thai } from "next/font/google";
 import "./globals.css";
 import Navbar from "./components/Navbar";
 
-const jakarta = Plus_Jakarta_Sans({
-  variable: "--font-jakarta",
+// Plex Sans Thai covers both the English UI and the Thai helper text
+const plexThai = IBM_Plex_Sans_Thai({
+  variable: "--font-plex-thai",
+  subsets: ["latin", "thai"],
+  weight: ["400", "500", "600", "700"],
+});
+
+// Tabular figures for live numbers so they don't jitter as they change
+const plexMono = IBM_Plex_Mono({
+  variable: "--font-plex-mono",
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800"],
+  weight: ["400", "500", "600"],
 });
 
 export const metadata: Metadata = {
   title: "ErgoSide – Posture Monitor",
-  description: "Smart posture monitoring and historical analytics",
+  description: "Real-time sitting posture monitoring and historical analytics",
 };
+
+// Runs before first paint so a saved dark theme never flashes white
+const THEME_SCRIPT = `try{if(localStorage.getItem("theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}`;
 
 export default function RootLayout({
   children,
@@ -20,13 +31,22 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className={`${jakarta.variable} antialiased`}>
+    // suppressHydrationWarning: the inline script below may add .dark before React hydrates
+    <html lang="en" className={`${plexThai.variable} ${plexMono.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
+      <body className="min-h-screen font-sans antialiased">
+        <a
+          href="#content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-fg focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-bg"
+        >
+          Skip to content
+        </a>
         <Navbar />
-        {/* pb-20 on mobile to clear the bottom tab bar */}
-        <div className="pb-20 md:pb-0">
+        <main id="content" className="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-8 lg:pt-8">
           {children}
-        </div>
+        </main>
       </body>
     </html>
   );

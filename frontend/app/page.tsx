@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 
 import { API_BASE } from "./lib/api";
+import { Badge, Banner, Button, Card, CardHeader, PageHeader, ProgressBar, Spinner, StatTile, TONE, alpha } from "./components/ui";
+import { IconActivity, IconAlert, IconServer, IconTarget, IconUser, IconVideo, IconVideoOff } from "./components/icons";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface MetricScores { head: number; spine: number; arm: number; shoulder: number; }
@@ -24,97 +26,78 @@ interface Status {
 }
 
 // ─── Palette ──────────────────────────────────────────────────────────────────
-const STATE_CONFIG: Record<string, { color: string; bg: string; border: string; label: string }> = {
-  GOOD: { color: "#22C55E", bg: "#F0FDF4", border: "#BBF7D0", label: "Good" },
-  WARNING: { color: "#F59E0B", bg: "#FFFBEB", border: "#FDE68A", label: "Warning" },
-  BAD: { color: "#F97316", bg: "#FFF7ED", border: "#FDBA74", label: "Bad" },
-  CRITICAL: { color: "#F43F5E", bg: "#FFF1F2", border: "#FECDD3", label: "Critical" },
-  AWAY: { color: "#6366F1", bg: "#EEF2FF", border: "#C7D2FE", label: "Away" },
-  NO_PERSON: { color: "#64748B", bg: "#F8FAFC", border: "#CBD5E1", label: "No person" },
-  TRACKING: { color: "#64748B", bg: "#F8FAFC", border: "#CBD5E1", label: "Tracking" },
-  OFFLINE: { color: "#94A3B8", bg: "#F8FAFC", border: "#E2E8F0", label: "Offline" },
+const STATE_CONFIG: Record<string, { color: string; label: string; hint: string }> = {
+  GOOD: { color: TONE.good, label: "Good", hint: "Posture is within your calibrated range." },
+  WARNING: { color: TONE.warn, label: "Warning", hint: "Minor deviation detected. Adjust soon." },
+  BAD: { color: TONE.bad, label: "Bad", hint: "Prolonged poor posture. Please correct it." },
+  CRITICAL: { color: TONE.crit, label: "Critical", hint: "Extended poor posture. Take a break now." },
+  AWAY: { color: TONE.away, label: "Away", hint: "Standing or away from the desk." },
+  NO_PERSON: { color: TONE.idle, label: "No person", hint: "No one in view. Sit side-on to the camera." },
+  TRACKING: { color: TONE.idle, label: "Tracking", hint: "Looking for ear, shoulder and hip…" },
+  NO_CAMERA: { color: TONE.warn, label: "No camera", hint: "No frames from the camera. Check the source in Settings." },
+  OFFLINE: { color: TONE.idle, label: "Offline", hint: "The backend is not running." },
 };
 
 const METRIC_LABEL: Record<string, string> = {
-  head: "Head / FHP", spine: "Spine / Slump", arm: "Arm Raise", shoulder: "Shoulder Sym.",
+  head: "Head (FHP)", spine: "Spine (slump)", arm: "Arm raise", shoulder: "Shoulders",
 };
 
-// ─── Icons ────────────────────────────────────────────────────────────────────
-const Icons = {
-  activity: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></svg>,
-  user: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>,
-  zap: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>,
-  calibrate: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4"><circle cx="12" cy="12" r="3" /><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83" /></svg>,
-  video: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4"><polygon points="23 7 16 12 23 17 23 7" /><rect x="1" y="5" width="15" height="14" rx="2" /></svg>,
-};
+function riskBand(score: number) {
+  if (score < 28) return { color: TONE.good, label: "Low risk" };
+  if (score < 50) return { color: TONE.warn, label: "Moderate" };
+  if (score < 75) return { color: TONE.bad, label: "High" };
+  return { color: TONE.crit, label: "Critical" };
+}
 
 // ─── Risk Score Gauge ─────────────────────────────────────────────────────────
 function RiskGauge({ score }: { score: number }) {
-  const r = 54, cx = 80, cy = 78;
-  const circ = Math.PI * r;           // half-circle arc length
-  // Map score 0→100 to stroke-dasharray fill
-  const fill = ((100 - score) / 100) * circ;
-  const color =
-    score < 28 ? "#22C55E" :
-      score < 50 ? "#F59E0B" :
-        score < 75 ? "#F97316" : "#F43F5E";
-  const label =
-    score < 28 ? "Great" :
-      score < 50 ? "Fair" :
-        score < 75 ? "Poor" : "Critical";
+  const s = Math.max(0, Math.min(100, score));
+  const arc = "M14 78 A66 66 0 0 1 146 78";
+  const len = Math.PI * 66;
+  const filled = (s / 100) * len;
+  const band = riskBand(s);
 
   return (
     <div className="flex flex-col items-center">
-      <svg width={160} height={92} viewBox="0 0 160 92">
-        {/* Track */}
-        <path d="M14 78 A66 66 0 0 1 146 78" fill="none" stroke="#F1F5F9" strokeWidth={14} strokeLinecap="round" />
-        {/* Fill */}
-        <path d="M14 78 A66 66 0 0 1 146 78" fill="none" stroke={color} strokeWidth={14} strokeLinecap="round"
-          strokeDasharray={`${circ - fill} ${circ}`} />
-        <text x={cx} y={cy - 10} textAnchor="middle" fill="#0F172A" fontSize={30} fontWeight="800">{Math.round(score)}</text>
-        <text x={cx} y={cy + 10} textAnchor="middle" fill="#94A3B8" fontSize={10}>/100 RISK</text>
+      <svg viewBox="0 0 160 92" className="w-full max-w-[220px]" role="img"
+        aria-label={`Risk score ${Math.round(s)} out of 100, ${band.label}`}>
+        <path d={arc} fill="none" stroke={TONE.grid} strokeWidth={12} strokeLinecap="round" />
+        <path d={arc} fill="none" stroke={band.color} strokeWidth={12} strokeLinecap="round"
+          strokeDasharray={`${filled} ${len}`} strokeOpacity={filled < 1 ? 0 : 1}
+          style={{ transition: "stroke-dasharray 500ms ease-out, stroke 300ms" }} />
+        <text x={80} y={66} textAnchor="middle" fill={TONE.fg} fontSize={32} fontWeight={600}
+          style={{ fontFamily: "var(--font-mono)" }}>{Math.round(s)}</text>
+        <text x={80} y={84} textAnchor="middle" fill={TONE.idle} fontSize={9} letterSpacing={1.5}>RISK / 100</text>
       </svg>
-      <span className="text-sm font-extrabold -mt-1" style={{ color }}>{label}</span>
+      <span className="mt-1 text-sm font-medium" style={{ color: band.color }}>{band.label}</span>
     </div>
   );
 }
 
-// ─── Per-Metric Bar ───────────────────────────────────────────────────────────
-function MetricBar({ metric, score, stateKey }: { metric: string; score: number; stateKey: string }) {
+// ─── Per-Metric Row ───────────────────────────────────────────────────────────
+function MetricRow({ metric, score, stateKey }: { metric: string; score: number; stateKey: string }) {
   const cfg = STATE_CONFIG[stateKey] ?? STATE_CONFIG.OFFLINE;
   return (
     <div>
-      <div className="flex justify-between items-center mb-1">
-        <span className="text-xs font-semibold text-slate-500">{METRIC_LABEL[metric] ?? metric}</span>
-        <span className="text-xs font-extrabold px-2 py-0.5 rounded-full"
-          style={{ background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.border}` }}>
-          {cfg.label}
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="truncate text-xs text-muted">{METRIC_LABEL[metric] ?? metric}</span>
+        <span className="flex items-center gap-2">
+          <span className="font-mono text-xs text-subtle tabular-nums">{Math.round(score)}</span>
+          <Badge color={cfg.color}>{cfg.label}</Badge>
         </span>
       </div>
-      <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-        <div className="h-2 rounded-full transition-all duration-500"
-          style={{ width: `${Math.min(score, 100)}%`, background: cfg.color }} />
-      </div>
+      <ProgressBar value={score} color={cfg.color} label={`${METRIC_LABEL[metric] ?? metric} risk`} />
     </div>
   );
 }
 
-// ─── Small Metric Chip ────────────────────────────────────────────────────────
-function MetricChip({ label, value, unit, accent }: {
-  label: string; value: string | number; unit?: string; accent: string;
-}) {
+function SystemRow({ icon, label, value, color }: { icon: React.ReactNode; label: string; value: string; color: string }) {
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex items-center gap-3">
-      <div className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
-        style={{ background: `${accent}18`, color: accent }}>
-        {Icons.activity}
-      </div>
-      <div className="min-w-0">
-        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest truncate">{label}</p>
-        <p className="text-lg font-extrabold text-slate-900 leading-none mt-0.5">
-          {value}<span className="text-xs font-semibold text-slate-400 ml-0.5">{unit}</span>
-        </p>
-      </div>
+    <div className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+      <span className="flex items-center gap-2.5 text-sm text-muted">
+        <span className="text-subtle">{icon}</span>{label}
+      </span>
+      <Badge color={color} dot>{value}</Badge>
     </div>
   );
 }
@@ -150,197 +133,138 @@ export default function PostureDashboard() {
     setTimeout(() => setCalibRequested(false), 1500);
   };
 
-  const stateKey = status?.state ?? "OFFLINE";
+  // The engine keeps its last state when frames stop, so a dead camera must not read as "Good"
+  const stateKey = !status ? "OFFLINE" : status.camera_online === false ? "NO_CAMERA" : status.state;
   const cfg = STATE_CONFIG[stateKey] ?? STATE_CONFIG.OFFLINE;
   const riskScore = status?.risk_score ?? 0;
   const mScores = status?.metric_scores ?? { head: 0, spine: 0, arm: 0, shoulder: 0 };
   const mStates = status?.metric_states ?? { head: "GOOD", spine: "GOOD", arm: "GOOD", shoulder: "GOOD" };
+  const live = backendOnline && status?.camera_online !== false;
 
   return (
-    <main
-      className="min-h-screen p-4 sm:p-6 md:p-8"
-      style={{
-        background: "linear-gradient(145deg,#F0F4FF 0%,#FAF5FF 50%,#F0FDF4 100%)",
-        fontFamily: "var(--font-jakarta,'Plus Jakarta Sans',sans-serif)",
-      }}
-    >
-      {/* ── Page Title ── */}
-      <div className="mb-5 flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-            Live{" "}
-            <span style={{ background: "linear-gradient(135deg,#4F7CFF,#A855F7)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
-              Dashboard
-            </span>
-          </h1>
-          <p className="text-slate-400 text-sm font-medium mt-1">Real-time posture monitoring · Weighted Risk Engine</p>
-        </div>
-        <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-bold transition-all ${backendOnline ? "bg-emerald-50 border-emerald-200 text-emerald-600" : "bg-slate-50 border-slate-200 text-slate-400"}`}>
-          <div className={`w-1.5 h-1.5 rounded-full ${backendOnline ? "bg-emerald-400 animate-pulse" : "bg-slate-300"}`} />
-          {backendOnline ? "Online" : "Offline"}
-        </div>
-      </div>
+    <>
+      <PageHeader
+        title="Dashboard"
+        description="Real-time sitting posture from a side-view camera, scored by the weighted risk engine."
+        actions={
+          <Button onClick={handleCalibrate} disabled={calibrating || !backendOnline}>
+            {calibrating ? <Spinner /> : <IconTarget />}
+            {calibrating ? "Calibrating…" : "Calibrate"}
+          </Button>
+        }
+      />
 
-      {/* ── Main Grid ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      {backendOnline && status && !status.is_calibrated && !calibrating && (
+        <Banner color={TONE.warn} icon={<IconTarget className="h-5 w-5" />} title="Calibration recommended"
+          action={<Button variant="secondary" size="sm" onClick={handleCalibrate}>Run calibration</Button>}>
+          Sit upright, side-on to the camera, for 5 seconds. Thresholds are then fitted to your body instead of the defaults.
+        </Banner>
+      )}
+      {calibrating && (
+        <Banner color={TONE.accent} icon={<Spinner className="h-4 w-4" />} title="Calibrating…">
+          Hold your best upright posture and stay still until this message disappears.
+        </Banner>
+      )}
 
-        {/* ── Video Feed ── */}
-        <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-50">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl flex items-center justify-center bg-indigo-50 text-indigo-400">
-                {Icons.video}
-              </div>
-              <div>
-                <p className="text-sm font-bold text-slate-800">Live Camera Feed</p>
-                <p className="text-xs text-slate-400">MediaPipe · Adaptive Risk Engine</p>
-              </div>
-            </div>
-            <button
-              id="calibrate-btn"
-              onClick={handleCalibrate}
-              disabled={calibrating || !backendOnline}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white transition-all active:scale-95 disabled:opacity-50"
-              style={{ background: calibrating ? "#94A3B8" : "linear-gradient(135deg,#4F7CFF,#A855F7)" }}
-            >
-              {Icons.calibrate}
-              {calibrating ? "Calibrating…" : "Calibrate"}
-            </button>
-          </div>
-          {backendOnline && status?.camera_online !== false ? (
-            <div className="w-full bg-slate-50 flex items-center justify-center">
-              {/* MJPEG stream from the backend: next/image cannot render it */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={`${API_BASE}/video_feed`}
-                alt="Posture Feed"
-                className="w-full h-auto object-contain"
+      <div className="grid gap-5 lg:grid-cols-12">
+        {/* ── Left: camera + raw metrics ── */}
+        <div className="space-y-5 lg:col-span-8">
+          <Card className="overflow-hidden">
+            <div className="border-b border-line px-5 py-4">
+              <CardHeader
+                icon={<IconVideo />}
+                title="Camera feed"
+                description="MediaPipe Pose · side view"
+                action={live
+                  ? <Badge color={TONE.accent} dot pulse>Live</Badge>
+                  : <Badge>{backendOnline ? "No signal" : "Offline"}</Badge>}
               />
             </div>
-          ) : (
-            <div className="w-full aspect-video bg-gradient-to-br from-slate-50 to-slate-100 flex flex-col items-center justify-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-slate-200 flex items-center justify-center text-slate-400">
-                {Icons.video}
-              </div>
-              <p className="text-sm font-semibold text-slate-400">Camera feed unavailable</p>
-              <p className="text-xs text-slate-300">
-                {backendOnline ? "No camera signal. Check the camera source in Settings." : `Start the backend at ${API_BASE}`}
-              </p>
+            <div className={`relative aspect-video ${live ? "bg-black" : "bg-surface-2"}`}>
+              {live ? (
+                <>
+                  {/* MJPEG stream from the backend: next/image cannot render it */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`${API_BASE}/video_feed`} alt="Live posture camera feed with skeleton overlay"
+                    className="absolute inset-0 h-full w-full object-contain" />
+                  <div className="absolute left-3 top-3">
+                    <Badge color={cfg.color} dot solid>{cfg.label}</Badge>
+                  </div>
+                </>
+              ) : (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
+                  <IconVideoOff className="mb-1 h-6 w-6 text-subtle" />
+                  <p className="text-sm font-medium text-muted">Camera feed unavailable</p>
+                  <p className="max-w-sm text-xs text-subtle">
+                    {backendOnline
+                      ? "No camera signal. Check the camera source in Settings."
+                      : <>Start the backend at <code className="font-mono text-muted">{API_BASE}</code></>}
+                  </p>
+                </div>
+              )}
             </div>
-          )}
+          </Card>
+
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <StatTile label="FHP ratio" value={((status?.fhp_ratio ?? 0) * 100).toFixed(1)} unit="%"
+              hint="Ear ahead of shoulder" icon={<IconActivity />} color={TONE.info} />
+            <StatTile label="Slump" value={(status?.slump_angle ?? 0).toFixed(1)} unit="°"
+              hint="Torso lean from vertical" icon={<IconActivity />} color={TONE.away} />
+            <StatTile label="Arm raise" value={(status?.arm_raise_angle ?? 0).toFixed(1)} unit="°"
+              hint="Upper arm from torso" icon={<IconActivity />} color={TONE.bad} />
+            <StatTile label="Shoulder sym." value={((status?.shoulder_sym ?? 0) * 100).toFixed(1)} unit="%"
+              hint="Left / right height gap" icon={<IconActivity />} color={TONE.accent} />
+          </div>
         </div>
 
-        {/* ── Right Panel ── */}
-        <div className="flex flex-col gap-4">
-
-          {/* ── Current State Card ── */}
-          <div className="bg-white rounded-3xl border shadow-sm p-5 transition-all" style={{ borderColor: cfg.border }}>
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Overall State</p>
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-3 h-3 rounded-full flex-shrink-0"
-                style={{ background: cfg.color, boxShadow: `0 0 0 4px ${cfg.border}` }} />
-              <h2 className="text-3xl font-black tracking-tight uppercase" style={{ color: cfg.color }}>
-                {cfg.label}
-              </h2>
+        {/* ── Right: state, risk, system ── */}
+        <div className="space-y-5 lg:col-span-4">
+          <Card className="p-5">
+            <p className="text-xs font-medium text-muted">Current posture</p>
+            <div className="mt-2 flex items-center gap-3" aria-live="polite">
+              <span className="h-3 w-3 shrink-0 rounded-full transition-colors"
+                style={{ background: cfg.color, boxShadow: `0 0 0 4px ${alpha(cfg.color, 15)}` }} aria-hidden="true" />
+              <p className="text-3xl font-semibold tracking-tight transition-colors" style={{ color: cfg.color }}>{cfg.label}</p>
             </div>
-            <p className="text-xs font-medium text-slate-400">
-              {stateKey === "GOOD" && "Posture is within acceptable range."}
-              {stateKey === "WARNING" && "Minor deviation detected. Adjust soon."}
-              {stateKey === "BAD" && "Prolonged bad posture. Please correct."}
-              {stateKey === "CRITICAL" && "Extended poor posture — take a break!"}
-              {stateKey === "AWAY" && "User is standing or away from desk."}
-              {stateKey === "NO_PERSON" && "No one in view. Sit side-on to the camera."}
-              {stateKey === "TRACKING" && "Looking for ear, shoulder and hip…"}
-              {stateKey === "OFFLINE" && "Backend is not running."}
-            </p>
-          </div>
+            <p className="mt-2 text-sm text-muted">{cfg.hint}</p>
 
-          {/* ── Risk Score Gauge ── */}
-          <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-5">
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Weighted Risk Score</p>
-            <div className="flex justify-center">
+            <div className="my-5 h-px bg-line" />
+
+            <p className="text-xs font-medium text-muted">Weighted risk score</p>
+            <div className="mt-3 flex justify-center">
               <RiskGauge score={riskScore} />
             </div>
 
-            {/* Per-metric bars */}
-            <div className="mt-4 space-y-3">
+            <div className="mt-5 space-y-4">
               {(["head", "spine", "arm", "shoulder"] as const).map((k) => (
-                <MetricBar key={k} metric={k} score={mScores[k]} stateKey={mStates[k]} />
+                <MetricRow key={k} metric={k} score={mScores[k]} stateKey={mStates[k]} />
               ))}
             </div>
-          </div>
+          </Card>
 
-          {/* ── Raw Metric Chips ── */}
-          <div className="grid grid-cols-2 gap-3">
-            <MetricChip label="FHP Ratio" value={((status?.fhp_ratio ?? 0) * 100).toFixed(1)} unit="%" accent="#4F7CFF" />
-            <MetricChip label="Slump" value={(status?.slump_angle ?? 0).toFixed(1)} unit="°" accent="#A855F7" />
-            <MetricChip label="Arm Raise" value={(status?.arm_raise_angle ?? 0).toFixed(1)} unit="°" accent="#F97316" />
-            <MetricChip label="Sh. Sym." value={((status?.shoulder_sym ?? 0) * 100).toFixed(1)} unit="%" accent="#EC4899" />
-          </div>
-
-          {/* ── System Status ── */}
-          <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-5">
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">System</p>
-            <div className="space-y-3">
-              {/* Calibration */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg flex items-center justify-center"
-                    style={{ background: status?.is_calibrated ? "#F0FDF4" : "#FFF8EB", color: status?.is_calibrated ? "#22C55E" : "#F59E0B" }}>
-                    {Icons.calibrate}
-                  </div>
-                  <span className="text-sm font-semibold text-slate-600">Calibration</span>
-                </div>
-                <span className="text-xs font-extrabold px-2.5 py-1 rounded-full"
-                  style={status?.is_calibrated
-                    ? { background: "#F0FDF4", color: "#22C55E" }
-                    : { background: "#FFF8EB", color: "#F59E0B" }}>
-                  {status?.is_calibrated ? "Personalised ✓" : "Required"}
-                </span>
-              </div>
-              <div className="h-px bg-slate-50" />
-              {/* Presence */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-blue-50 text-blue-400">{Icons.user}</div>
-                  <span className="text-sm font-semibold text-slate-600">Presence</span>
-                </div>
-                <span className="text-xs font-extrabold px-2.5 py-1 rounded-full bg-slate-50 text-slate-500">
-                  {status?.is_standing ? "Away" : status ? "Sitting" : "—"}
-                </span>
-              </div>
-              <div className="h-px bg-slate-50" />
-              {/* Backend */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg flex items-center justify-center"
-                    style={{ background: backendOnline ? "#F0FDF4" : "#F8FAFC", color: backendOnline ? "#22C55E" : "#94A3B8" }}>
-                    {Icons.zap}
-                  </div>
-                  <span className="text-sm font-semibold text-slate-600">Backend</span>
-                </div>
-                <span className="text-xs font-extrabold px-2.5 py-1 rounded-full"
-                  style={backendOnline ? { background: "#F0FDF4", color: "#22C55E" } : { background: "#F8FAFC", color: "#94A3B8" }}>
-                  {backendOnline ? "Online" : "Offline"}
-                </span>
-              </div>
+          <Card className="p-5">
+            <p className="mb-4 text-xs font-medium text-muted">System</p>
+            <div className="divide-y divide-line">
+              <SystemRow icon={<IconTarget />} label="Calibration"
+                value={!status ? "—" : status.is_calibrated ? "Personalised" : "Required"}
+                color={!status ? TONE.idle : status.is_calibrated ? TONE.good : TONE.warn} />
+              <SystemRow icon={<IconUser />} label="Presence"
+                value={status?.is_standing ? "Away" : status ? "Sitting" : "—"}
+                color={status?.is_standing ? TONE.away : status ? TONE.info : TONE.idle} />
+              <SystemRow icon={<IconServer />} label="Backend"
+                value={backendOnline ? "Online" : "Offline"}
+                color={backendOnline ? TONE.good : TONE.idle} />
             </div>
-          </div>
+          </Card>
 
-          {/* Calibrate CTA */}
-          {!status?.is_calibrated && backendOnline && (
-            <button
-              id="calibrate-cta-btn"
-              onClick={handleCalibrate}
-              disabled={calibrating}
-              className="w-full py-3.5 rounded-2xl text-sm font-bold text-white transition-all active:scale-95 disabled:opacity-60"
-              style={{ background: "linear-gradient(135deg,#4F7CFF,#10B981)" }}
-            >
-              {calibrating ? "Calibrating… sit straight for 5s" : "🎯 Run Personalised Calibration"}
-            </button>
+          {!backendOnline && (
+            <div className="flex items-start gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-xs text-muted">
+              <IconAlert className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
+              <span>Live values stay at zero until the backend responds on <code className="font-mono">{API_BASE}</code>.</span>
+            </div>
           )}
         </div>
       </div>
-    </main>
+    </>
   );
 }
