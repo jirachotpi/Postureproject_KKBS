@@ -1,4 +1,4 @@
-# OhO — AI Posture Monitor
+# ErgoSide — AI Posture Monitor
 
 ระบบตรวจจับท่านั่งแบบ Real-time จากกล้องด้านข้าง เพื่อป้องกันอาการ **Office Syndrome**
 ใช้ **MediaPipe Pose** หาจุดข้อต่อ คำนวณ **Weighted Risk Score (0–100)** จาก 4 ตัวชี้วัด
@@ -21,6 +21,7 @@
 | 🧍 **Auto side & stand detection** | เลือกด้านซ้าย/ขวาที่กล้องเห็นชัดกว่าอัตโนมัติ และหยุดนับเวลาเมื่อผู้ใช้ลุกขึ้นยืน |
 | 📈 **Analytics & Streaks** | สถิติรายวัน/สัปดาห์/เดือน, Ergonomic score, ปฏิทิน Streak และ Achievement badges |
 | 💾 **Works with or without MongoDB** | เก็บสถิติใน MongoDB ถ้าเชื่อมต่อได้ ถ้าไม่ได้จะบันทึกลง `backend/stats.json` แทน |
+| 🌗 **Light / dark theme** | สลับธีมขาว/ดำได้จาก Navbar ระบบจำค่าที่เลือกไว้ สีสถานะผ่านเกณฑ์ความคมชัด WCAG AA ทั้งสองธีม |
 
 ## 🏗️ Architecture
 
@@ -50,7 +51,7 @@ flowchart LR
 ## 🧰 Tech Stack
 
 **Backend:** Python 3.11 · FastAPI · MediaPipe · OpenCV · NumPy · PyMongo · pytest
-**Frontend:** Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4
+**Frontend:** Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · IBM Plex Sans Thai
 **CI:** GitHub Actions (pytest, eslint, next build)
 
 ## 📂 Project Structure
@@ -71,6 +72,8 @@ flowchart LR
 │       ├── achievements/     # Streaks & badges
 │       ├── exercises/        # ท่ายืดเหยียดแนะนำตามสถานะปัจจุบัน
 │       ├── settings/         # เกณฑ์แจ้งเตือน, กล้อง, Calibrate
+│       ├── components/       # Navbar, UI ที่ใช้ร่วมกัน (ui.tsx), ชุดไอคอน (icons.tsx)
+│       ├── globals.css       # สีของธีมขาว/ดำ (CSS variables)
 │       └── lib/api.ts        # API base URL + date helpers
 └── .github/workflows/ci.yml
 ```
@@ -78,6 +81,8 @@ flowchart LR
 ## 🚀 Getting Started
 
 ### 1. Backend
+
+ต้องใช้ **Python 3.11**
 
 ```bash
 cd backend
@@ -91,6 +96,10 @@ python main.py                  # http://localhost:8000
   (เปลี่ยนได้ด้วย env `MONGO_URI`) ถ้าไม่เปิด ระบบจะบันทึกลง `backend/stats.json`
 - ค่าที่ตั้งไว้และผล Calibrate ถูกบันทึกใน `backend/config.json`
 - ใช้กล้องตัวที่ `0` เป็นค่าเริ่มต้น เปลี่ยนได้จากหน้า Settings (เลขกล้องหรือ URL ของ IP camera)
+- `mediapipe` ถูกล็อกไว้ที่ **0.10.21** เพราะเป็นเวอร์ชันล่าสุดที่ยังมี `mp.solutions.pose`
+  (ตั้งแต่ 0.10.30 ถูกถอดออก) และเวอร์ชันนี้ต้องใช้ `numpy < 2` จึงล็อก `numpy==1.26.4` ไว้ด้วย
+  ส่วน 0.10.13 ที่เคยใช้ถูกถอดออกจาก PyPI แล้ว
+- รัน backend โดยไม่เปิดกล้องได้ด้วย env `POSTURE_DISABLE_CAMERA=1` (ใช้ตอนพัฒนา frontend หรือรันเทสต์)
 
 ### 2. Frontend
 
