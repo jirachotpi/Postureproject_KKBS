@@ -171,6 +171,42 @@ def angle_3pts(a, b, c):
     return float(np.degrees(np.arccos(np.clip(cos_a, -1.0, 1.0))))
 
 
+# Side-on check: from a true side view both shoulders overlap horizontally.
+# A gap above this share of the torso length means the camera sees the user
+# at an angle, and the sagittal angles below are no longer reliable.
+SIDE_VIEW_MAX_SHOULDER_GAP = 0.35
+
+
+def compute_posture_metrics(ear, sh, hip, elbow, lsh, rsh, facing_dir, torso):
+    """Raw posture metrics from one frame's 2D keypoints (pixel coordinates).
+
+    Shared by the live monitor and the offline evaluation (evaluation/evaluate.py),
+    so both measure exactly the same thing.
+
+    - fhp_ratio:    horizontal ear-shoulder offset / torso length (forward = positive)
+    - cva:          craniovertebral-angle proxy in degrees: the shoulder-to-ear line
+                    against the horizontal. Clinical CVA uses C7 and the tragus;
+                    MediaPipe has neither, so the shoulder stands in for C7.
+                    Lower = more forward head (clinical cut-off is about 48-50 deg).
+    - slump_angle:  shoulder-hip line against the vertical, degrees
+    - arm_raise:    hip-shoulder-elbow angle, degrees (0 if no elbow)
+    - shoulder_sym: vertical left/right shoulder gap / torso length
+    - shoulder_gap: horizontal left/right shoulder gap / torso length (side-on check)
+    """
+    fhp = (ear[0] - sh[0]) * facing_dir / torso
+    cva = float(np.degrees(np.arctan2(sh[1] - ear[1], (ear[0] - sh[0]) * facing_dir)))
+    dx, dy = sh[0] - hip[0], sh[1] - hip[1]
+    slump = float(abs(90 - abs(np.degrees(np.arctan2(dy, dx)))))
+    arm = angle_3pts(hip, sh, elbow) if elbow else 0.0
+    both = lsh is not None and rsh is not None
+    sym = abs(lsh[1] - rsh[1]) / torso if both else 0.0
+    gap = abs(lsh[0] - rsh[0]) / torso if both else 0.0
+    return {
+        "fhp_ratio": float(fhp), "cva": cva, "slump_angle": slump,
+        "arm_raise": float(arm), "shoulder_sym": float(sym), "shoulder_gap": float(gap),
+    }
+
+
 # =====================================================================
 # Smoothers
 # =====================================================================
@@ -567,6 +603,8 @@ class PostureMonitorApp:
         self.current_arm_raise     = 0.0
         self.current_arm_elbow     = 0.0
         self.current_shoulder_sym  = 0.0
+        self.current_cva           = 0.0
+        self.camera_side_on        = True
         self.is_user_standing      = False
 
         # Load persisted calibration and manual threshold overrides
@@ -705,12 +743,8 @@ class PostureMonitorApp:
             # calibration there is no saved torso length yet, so use this frame's)
             torso = self.baseline_torso or float(np.hypot(sh[0]-hip[0], sh[1]-hip[1]))
             if torso > 0:
-                raw_fhp = (ear[0] - sh[0]) * facing_dir / torso
-                dx, dy  = sh[0]-hip[0], sh[1]-hip[1]
-                raw_slump = abs(90 - abs(np.degrees(np.arctan2(dy, dx))))
-                raw_arm   = angle_3pts(hip, sh, elbow) if elbow else 0.0
-                raw_sym   = abs(lsh[1] - rsh[1]) / torso if (lsh and rsh) else 0.0
-                self.thresholds.collect(raw_fhp, raw_slump, raw_arm, raw_sym)
+                m = compute_posture_metrics(ear, sh, hip, elbow, lsh, rsh, facing_dir, torso)
+                self.thresholds.collect(m["fhp_ratio"], m["slump_angle"], m["arm_raise"], m["shoulder_sym"])
 
             if elapsed >= 5.0:
                 self.baseline_torso      = np.hypot(sh[0]-hip[0], sh[1]-hip[1])
@@ -730,20 +764,15 @@ class PostureMonitorApp:
             base_sh_y: float = self.baseline_shoulder_y
 
             # -- Raw metrics --
-            raw_fhp = (ear[0] - sh[0]) * facing_dir
-            self.current_fhp_ratio = float(self.fhp_smoother.update(raw_fhp / TL))
-
-            dx, dy = sh[0]-hip[0], sh[1]-hip[1]
-            self.current_slump_angle = float(abs(90 - abs(np.degrees(np.arctan2(dy, dx)))))
-
-            self.current_arm_raise = float(angle_3pts(hip, sh, elbow)) if elbow else 0.0
-            self.current_arm_elbow = float(angle_3pts(sh, elbow, wrist)) if (elbow and wrist) else 0.0
-
+            m = compute_posture_metrics(ear, sh, hip, elbow, lsh, rsh, facing_dir, TL)
+            self.current_fhp_ratio   = float(self.fhp_smoother.update(m["fhp_ratio"]))
+            self.current_cva         = m["cva"]
+            self.current_slump_angle = m["slump_angle"]
+            self.current_arm_raise   = m["arm_raise"]
+            self.current_arm_elbow   = float(angle_3pts(sh, elbow, wrist)) if (elbow and wrist) else 0.0
             # Shoulder symmetry: |left_y - right_y| / torso  (0 = perfectly level)
-            if lsh and rsh:
-                self.current_shoulder_sym = float(abs(lsh[1] - rsh[1]) / TL)
-            else:
-                self.current_shoulder_sym = 0.0
+            self.current_shoulder_sym = m["shoulder_sym"]
+            self.camera_side_on       = m["shoulder_gap"] <= SIDE_VIEW_MAX_SHOULDER_GAP
 
             self.is_user_standing = bool((base_sh_y - sh[1]) > TL * 0.4)
 

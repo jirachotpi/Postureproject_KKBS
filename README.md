@@ -61,6 +61,7 @@ flowchart LR
 ├── backend/
 │   ├── main.py               # FastAPI server + camera thread
 │   ├── posture_engine.py     # Pose analysis, risk scoring, calibration, statistics
+│   ├── evaluation/           # วัดความแม่นยำกับข้อมูลที่ติดป้าย (evaluate.py, stats.py)
 │   ├── config.example.json   # ค่าเริ่มต้น (config.json จะถูกสร้างเองตอนรันครั้งแรก)
 │   ├── requirements.txt
 │   ├── requirements-dev.txt
@@ -145,6 +146,18 @@ pytest -q
 cd frontend
 npm run lint && npm run build
 ```
+
+### วัดความแม่นยำ
+
+```bash
+cd backend
+python -m evaluation.evaluate --labels eval-data/labels.csv --out eval-report
+```
+
+ใช้วิดีโอหรือรูปท่านั่งที่ติดป้ายไว้ (`good` / `slouch` / `forward_head` ...) แล้วรายงาน Accuracy, Precision, Recall,
+Specificity, F1, Cohen's κ พร้อมช่วงความเชื่อมั่น 95%, ROC AUC ของแต่ละตัวชี้วัด และความคลาดเคลื่อนของมุม
+(MAE, Bland-Altman, ICC) ถ้ามีมุมที่วัดด้วยมือ ดูวิธีเก็บข้อมูลและงานวิจัยที่ใช้อ้างอิงใน
+[backend/evaluation/README.md](backend/evaluation/README.md)
 
 ## 👥 Credits
 

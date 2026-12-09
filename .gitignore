@@ -11,6 +11,10 @@ backend/config.json
 backend/stats.json
 backend/stats.json.tmp
 
+# Accuracy evaluation: recordings of people are private, reports are regenerated
+backend/eval-data/
+backend/eval-report/
+
 # Old experiments kept out of the repo
 yolo11n-pose.pt
 yolo_app.py

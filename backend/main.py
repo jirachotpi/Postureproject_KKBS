@@ -156,6 +156,8 @@ async def get_status():
             "arm_raise_angle":round(float(to_python(monitor.current_arm_raise) or 0.0), 1),
             "arm_elbow_angle":round(float(to_python(monitor.current_arm_elbow) or 0.0), 1),
             "shoulder_sym":   round(float(to_python(monitor.current_shoulder_sym) or 0.0), 4),
+            "cva_angle":      round(float(to_python(monitor.current_cva) or 0.0), 1),
+            "camera_side_on": bool(monitor.camera_side_on),
             "is_calibrated":  bool(monitor.thresholds.is_calibrated),
             "is_calibrating": bool(monitor.is_calibrating),
             "is_standing":    bool(to_python(monitor.is_user_standing)),
