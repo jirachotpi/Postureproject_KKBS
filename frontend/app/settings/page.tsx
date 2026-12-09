@@ -1,40 +1,11 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
 
-import { API_BASE, getJson, isStatus } from "../lib/api";
+import { API_BASE, API_LABEL, getJson, isStatus } from "../lib/api";
+import { notificationsSupported, playAlertSound, showAlertNotification } from "../lib/alerts";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "../lib/preferences";
 import { Badge, Banner, Button, Card, CardHeader, PageHeader, ProgressBar, Spinner, TONE, cx } from "../components/ui";
 import { IconAlert, IconBell, IconCamera, IconCheck, IconInfo, IconSave, IconSliders, IconTarget, IconVolume } from "../components/icons";
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-interface Settings {
-    slumpThreshold: number;
-    fhpThreshold: number;
-    browserNotify: boolean;
-    soundAlert: boolean;
-    alertIntervalMin: number;
-    cameraSource: string;
-    cameraCustomUrl: string;
-}
-
-const DEFAULT_SETTINGS: Settings = {
-    slumpThreshold: 11,
-    fhpThreshold: 0.29,
-    browserNotify: false,
-    soundAlert: true,
-    alertIntervalMin: 10,
-    cameraSource: "0",
-    cameraCustomUrl: "",
-};
-
-function loadSettings(): Settings {
-    if (typeof window === "undefined") return DEFAULT_SETTINGS;
-    try {
-        const raw = localStorage.getItem("ergoside_settings");
-        return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS;
-    } catch {
-        return DEFAULT_SETTINGS;
-    }
-}
 
 // ─── Controls ─────────────────────────────────────────────────────────────────
 function Toggle({ checked, onChange, label, disabled }: {
@@ -133,7 +104,8 @@ export default function SettingsPage() {
     const [calibStatus, setCalibStatus] = useState<{ is_calibrated: boolean } | null>(null);
     const [calibrating, setCalibrating] = useState(false);
     const [calibProgress, setCalibProgress] = useState(0);
-    const [notifyPerm, setNotifyPerm] = useState<NotificationPermission>("default");
+    const [notifyPerm, setNotifyPerm] = useState<NotificationPermission | "unsupported">("default");
+    const [testMsg, setTestMsg] = useState<string | null>(null);
     // "saved": stored locally and accepted by the backend; "local": the backend could not be reached
     const [saveResult, setSaveResult] = useState<"saved" | "local" | null>(null);
     const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
@@ -148,7 +120,7 @@ export default function SettingsPage() {
         setSettings(s);
         setCameraInput(s.cameraSource === "custom" ? s.cameraCustomUrl : s.cameraSource);
 
-        if (typeof Notification !== "undefined") setNotifyPerm(Notification.permission);
+        setNotifyPerm(notificationsSupported() ? Notification.permission : "unsupported");
 
         // 2. Sync with backend settings (thresholds, camera)
         async function syncSettings() {
@@ -192,7 +164,7 @@ export default function SettingsPage() {
 
     const handleSave = async () => {
         // Save UI settings to localStorage
-        localStorage.setItem("ergoside_settings", JSON.stringify(settings));
+        saveSettings(settings);
 
         // Push thresholds to backend
         let accepted = false;
@@ -214,10 +186,18 @@ export default function SettingsPage() {
     };
 
     const handleRequestNotify = async () => {
-        if (typeof Notification === "undefined") return;
+        if (!notificationsSupported()) return;
         const perm = await Notification.requestPermission();
         setNotifyPerm(perm);
         if (perm === "granted") update("browserNotify", true);
+    };
+
+    // Plays the alert as it would arrive, using the options on screen (saved or not)
+    const handleTestAlert = () => {
+        const parts: string[] = [];
+        if (settings.soundAlert) parts.push(playAlertSound("BAD") ? "Sound played." : "The browser blocked the sound.");
+        if (settings.browserNotify) parts.push(showAlertNotification("BAD") ? "Notification sent." : "The notification could not be shown.");
+        setTestMsg(parts.length ? parts.join(" ") : "Sound and notifications are both off.");
     };
 
     const handleCalibrate = async () => {
@@ -253,7 +233,9 @@ export default function SettingsPage() {
                 update("cameraCustomUrl", isIndex ? "" : input);
                 setCameraMsg({ ok: true, text: "Camera switched. The feed reconnects in a few seconds." });
             } else {
-                setCameraMsg({ ok: false, text: `The backend rejected this source (HTTP ${res.status}).` });
+                setCameraMsg({ ok: false, text: res.status === 422
+                    ? "Use a camera index (0–99) or an http://, https:// or rtsp:// stream URL."
+                    : `The backend rejected this source (HTTP ${res.status}).` });
             }
         } catch {
             setCameraMsg({ ok: false, text: "Backend offline: the camera was not changed." });
@@ -264,7 +246,9 @@ export default function SettingsPage() {
         ? { color: TONE.good, text: "Permission granted" }
         : notifyPerm === "denied"
             ? { color: TONE.crit, text: "Blocked in browser" }
-            : { color: TONE.idle, text: "Permission required" };
+            : notifyPerm === "unsupported"
+                ? { color: TONE.idle, text: "Needs http://localhost or https" }
+                : { color: TONE.idle, text: "Permission required" };
 
     return (
         <>
@@ -285,7 +269,7 @@ export default function SettingsPage() {
             {backendOnline === false && (
                 <Banner color={TONE.warn} icon={<IconAlert className="h-5 w-5" />} title="Backend offline">
                     Showing the values saved on this device. Thresholds, camera and calibration need the backend
-                    at <code className="font-mono">{API_BASE}</code>; start it and reload this page.
+                    at <code className="font-mono">{API_LABEL}</code>; start it and reload this page.
                 </Banner>
             )}
 
@@ -317,7 +301,7 @@ export default function SettingsPage() {
                             sub={<span style={{ color: notifyStatus.color }}>{notifyStatus.text}</span>}
                             control={notifyPerm === "granted"
                                 ? <Toggle checked={settings.browserNotify} onChange={v => update("browserNotify", v)} label="Browser notifications" />
-                                : <Button size="sm" variant="secondary" onClick={handleRequestNotify} disabled={notifyPerm === "denied"}>Enable</Button>} />
+                                : <Button size="sm" variant="secondary" onClick={handleRequestNotify} disabled={notifyPerm === "denied" || notifyPerm === "unsupported"}>Enable</Button>} />
                         <SettingRow icon={<IconVolume />} title="Sound alert"
                             sub="เสียงเตือนเมื่อเข้าสู่สถานะ BAD หรือ CRITICAL"
                             control={<Toggle checked={settings.soundAlert} onChange={v => update("soundAlert", v)} label="Sound alert" />} />
@@ -328,6 +312,20 @@ export default function SettingsPage() {
                                 onChange={m => update("alertIntervalMin", m)} render={m => `${m} min`} />
                             <p className="mt-3 text-xs text-subtle">Re-alert every {settings.alertIntervalMin} minutes while bad posture persists.</p>
                         </div>
+                    </div>
+                    <div className="mt-4 space-y-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                            <Button size="sm" variant="secondary" onClick={handleTestAlert}>
+                                <IconVolume /> Test alert
+                            </Button>
+                            {testMsg && <p className="text-xs text-muted" role="status">{testMsg}</p>}
+                        </div>
+                        <Hint>
+                            Alerts come when posture reaches Bad, again at Critical, then at this interval.
+                            They work while a NangTrong tab is open, even in the background (a background tab may check
+                            only once a minute). Browsers allow sound only after you click on the page once.
+                            Press Save to keep changes.
+                        </Hint>
                     </div>
                 </Card>
 
@@ -375,7 +373,7 @@ export default function SettingsPage() {
                     <div className="mt-5 space-y-4">
                         <p className="text-sm text-muted">
                             {calibStatus === null
-                                ? <>Cannot reach the backend at <code className="font-mono text-fg">{API_BASE}</code>.</>
+                                ? <>Cannot reach the backend at <code className="font-mono text-fg">{API_LABEL}</code>.</>
                                 : calibStatus.is_calibrated
                                     ? "Your body baseline is recorded and the thresholds are personalised."
                                     : "Run a calibration so the thresholds fit your body instead of the defaults."}

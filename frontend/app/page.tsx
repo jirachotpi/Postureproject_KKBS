@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 
-import { API_BASE, getJson, isStatus } from "./lib/api";
+import { API_BASE, API_LABEL, getJson, isStatus } from "./lib/api";
 import { Badge, Banner, Button, Card, CardHeader, PageHeader, ProgressBar, Spinner, StatTile, TONE, alpha } from "./components/ui";
 import { IconActivity, IconAlert, IconServer, IconTarget, IconUser, IconVideo, IconVideoOff } from "./components/icons";
 
@@ -206,7 +206,7 @@ export default function PostureDashboard() {
                   <p className="max-w-sm text-xs text-subtle">
                     {backendOnline
                       ? "No camera signal. Check the camera source in Settings."
-                      : <>Start the backend at <code className="font-mono text-muted">{API_BASE}</code></>}
+                      : <>Start the backend at <code className="font-mono text-muted">{API_LABEL}</code></>}
                   </p>
                 </div>
               )}
@@ -268,7 +268,7 @@ export default function PostureDashboard() {
           {!backendOnline && (
             <div className="flex items-start gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-xs text-muted">
               <IconAlert className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
-              <span>Live values stay at zero until the backend responds on <code className="font-mono">{API_BASE}</code>.</span>
+              <span>Live values stay at zero until the backend responds on <code className="font-mono">{API_LABEL}</code>.</span>
             </div>
           )}
         </div>

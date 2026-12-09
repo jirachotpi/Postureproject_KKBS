@@ -1,7 +1,20 @@
 // Shared API settings and helpers for every page.
 
-/** Backend URL. Override with NEXT_PUBLIC_API_BASE in frontend/.env.local. */
-export const API_BASE = (process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000").replace(/\/$/, "");
+/**
+ * Backend URL.
+ * - `npm run build`: "" (same origin). The backend serves the built dashboard itself,
+ *   so the API is always on the server the page came from, whatever PORT it uses.
+ * - `npm run dev`: the dev server runs on port 3000, so the API is at
+ *   http://localhost:8000; override with NEXT_PUBLIC_API_BASE in frontend/.env.local.
+ */
+export const API_BASE = (
+    process.env.NODE_ENV === "development"
+        ? process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000"
+        : ""
+).replace(/\/$/, "");
+
+/** API_BASE for messages shown to the user ("" would read as nothing). */
+export const API_LABEL = API_BASE || "this server";
 
 /**
  * "YYYY-MM-DD" for a date in the user's local time zone.

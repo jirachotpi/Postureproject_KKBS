@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useMemo } from "react";
 
-import { API_BASE, getJson, isHistory, isTodayStats, toDateKey } from "../lib/api";
+import { API_LABEL, getJson, isHistory, isTodayStats, toDateKey } from "../lib/api";
 import { Badge, Banner, Card, CardHeader, EmptyState, PageHeader, ProgressBar, Segmented, Spinner, StatTile, TONE } from "../components/ui";
 import { IconAlert, IconChart, IconCheck, IconClock, IconStar, IconTrendDown, IconTrendUp } from "../components/icons";
 
@@ -385,7 +385,7 @@ export default function AnalyticsPage() {
 
             {!backendOnline && (
                 <Banner color={TONE.warn} icon={<IconAlert className="h-5 w-5" />} title="Backend offline">
-                    ไม่สามารถเชื่อมต่อกับ backend ที่ <code className="font-mono">{API_BASE}</code> — start the backend to load your history.
+                    ไม่สามารถเชื่อมต่อกับ backend ที่ <code className="font-mono">{API_LABEL}</code> — start the backend to load your history.
                 </Banner>
             )}
 

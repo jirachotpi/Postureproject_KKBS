@@ -2,7 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { API_BASE, BackendMismatchError, getJson, isHealth, type Health } from "../lib/api";
+import { API_LABEL, BackendMismatchError, getJson, isHealth, type Health } from "../lib/api";
 import { TONE, cx } from "./ui";
 import { IconMoon, IconSun } from "./icons";
 
@@ -80,10 +80,10 @@ export default function Navbar() {
             ? { color: TONE.warn, label: "No camera" }
             : { color: TONE.good, label: "Live" };
     const statusDetail = wrongService
-        ? `Another app is answering at ${API_BASE}. Stop it, or point NEXT_PUBLIC_API_BASE at the NangTrong backend.`
+        ? `Another app is answering at ${API_LABEL}. Stop it, or point NEXT_PUBLIC_API_BASE at the NangTrong backend.`
         : health
-        ? `Backend ${API_BASE} · storage: ${health.storage === "mongodb" ? "MongoDB" : "local JSON file"}`
-        : `Cannot reach ${API_BASE}`;
+        ? `Backend ${API_LABEL} · storage: ${health.storage === "mongodb" ? "MongoDB" : "local JSON file"}`
+        : `Cannot reach ${API_LABEL}`;
 
     const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 

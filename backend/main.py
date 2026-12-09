@@ -1,20 +1,54 @@
+import argparse
 import os
 import threading
 import time
+import webbrowser
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Optional
+from urllib.parse import urlsplit
 
 import cv2
 import numpy as np
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, field_validator
 
 from posture_engine import PostureMonitorApp
 
 NO_CACHE = {"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"}
+
+# ── Network settings ──────────────────────────────────────────────────────────
+# The API serves the webcam feed and accepts settings without a login, so by
+# default it only listens on this computer. HOST=0.0.0.0 opens it to the network.
+HOST = os.getenv("HOST", "127.0.0.1")
+PORT = int(os.getenv("PORT", "8000"))
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def env_list(name: str, default: str = "") -> list[str]:
+    return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
+
+
+def allowed_hosts() -> list[str]:
+    """Host headers the API answers. Refusing other names blocks DNS rebinding,
+    where a web page re-points its own domain at 127.0.0.1 to read the camera feed."""
+    if HOST not in LOOPBACK_HOSTS:
+        return ["*"]  # opened to the network on purpose: reached by IP or any name
+    return ["localhost", "127.0.0.1", *env_list("ALLOWED_HOSTS")]
+
+
+# Origins allowed to call the API from another port: the Next.js dev server.
+# The built dashboard is served by this app (same origin), so it needs no entry.
+CORS_ORIGINS = env_list("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
+
+# Built dashboard (npm run build in frontend/ writes a static site to frontend/out)
+FRONTEND_DIR = Path(os.getenv("FRONTEND_DIR", Path(__file__).resolve().parent.parent / "frontend" / "out"))
+FRONTEND_BUILT = (FRONTEND_DIR / "index.html").is_file()
 
 
 class SettingsUpdate(BaseModel):
@@ -22,8 +56,25 @@ class SettingsUpdate(BaseModel):
     fhp_threshold: Optional[float] = Field(default=None, gt=0, le=1)
 
 
+CAMERA_URL_SCHEMES = {"http", "https", "rtsp", "rtsps"}
+
+
 class CameraUpdate(BaseModel):
-    source: str = Field(min_length=1)
+    source: str = Field(min_length=1, max_length=500)
+
+    @field_validator("source")
+    @classmethod
+    def camera_index_or_stream_url(cls, value: str) -> str:
+        """A local camera index (0-99) or a network stream URL (IP camera, DroidCam).
+        OpenCV also opens file paths and FFmpeg protocols such as file: or concat:,
+        which would let a request read files on this computer, so those are refused."""
+        value = value.strip()
+        if value.isdigit() and len(value) <= 2:
+            return value
+        parts = urlsplit(value)
+        if parts.scheme.lower() in CAMERA_URL_SCHEMES and parts.hostname:
+            return value
+        raise ValueError("use a camera index (0-99) or an http(s):// or rtsp:// stream URL")
 
 
 monitor = PostureMonitorApp()
@@ -123,10 +174,11 @@ app = FastAPI(title="NangTrong Posture API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=CORS_ORIGINS,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts())
 
 
 @app.get("/health")
@@ -178,7 +230,11 @@ async def trigger_calibration():
 
 
 @app.get("/settings")
-async def get_settings():
+async def get_settings(request: Request):
+    # The dashboard's Settings page is /settings/. A browser opening /settings
+    # (typed or bookmarked) asks for HTML, so send it to the page, not the JSON.
+    if FRONTEND_BUILT and "text/html" in request.headers.get("accept", ""):
+        return RedirectResponse("/settings/")
     return JSONResponse(content=to_python(monitor.config.data), headers=NO_CACHE)
 
 
@@ -191,7 +247,7 @@ async def update_settings(payload: SettingsUpdate):
 
 @app.post("/camera")
 async def update_camera(payload: CameraUpdate):
-    source = payload.source.strip()
+    source = payload.source
     monitor.config.save({"camera_source": source})
     return {"status": "success", "message": f"Camera source updated to {source}"}
 
@@ -260,5 +316,43 @@ async def video_feed():
     )
 
 
+class DashboardFiles(StaticFiles):
+    """The built dashboard. Next.js 16 writes a page's prefetch data to
+    settings/__next.settings/__PAGE__.txt but requests settings/__next.settings.__PAGE__.txt,
+    so a missing __next.<segment>.<name>.txt is looked up as __next.<segment>/<name>.txt."""
+
+    def lookup_path(self, path: str):
+        full_path, stat_result = super().lookup_path(path)
+        head, name = os.path.split(path)  # path uses the OS separator (normpath)
+        if stat_result is None and name.startswith("__next.") and name.endswith(".txt"):
+            segment, dot, leaf = name[: -len(".txt")].rpartition(".")
+            if dot and segment != "__next":
+                return super().lookup_path(os.path.join(head, segment, leaf + ".txt"))
+        return full_path, stat_result
+
+
+# The dashboard, mounted last so every API route above takes precedence.
+# html=True serves /analytics/ from analytics/index.html and 404.html for unknown pages.
+if FRONTEND_BUILT:
+    app.mount("/", DashboardFiles(directory=FRONTEND_DIR, html=True), name="dashboard")
+
+
+def dashboard_url() -> str:
+    host = "localhost" if HOST in LOOPBACK_HOSTS | {"0.0.0.0", "::"} else HOST
+    return f"http://{host}:{PORT}/"
+
+
 if __name__ == "__main__":
-    uvicorn.run(app, host=os.getenv("HOST", "0.0.0.0"), port=int(os.getenv("PORT", "8000")))
+    parser = argparse.ArgumentParser(description="NangTrong posture monitor")
+    parser.add_argument("--open", action="store_true", help="open the dashboard in the browser")
+    args = parser.parse_args()
+
+    if FRONTEND_BUILT:
+        print(f"[NangTrong] Dashboard: {dashboard_url()}")
+        if args.open:
+            # Give the server a moment to start listening before the browser asks
+            threading.Timer(1.5, webbrowser.open, args=(dashboard_url(),)).start()
+    else:
+        print(f"[NangTrong] Dashboard not built ({FRONTEND_DIR} has no index.html). "
+              "Run `npm run build` in frontend/, or use `npm run dev` on port 3000.")
+    uvicorn.run(app, host=HOST, port=PORT)

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans_Thai } from "next/font/google";
 import "./globals.css";
 import Navbar from "./components/Navbar";
+import PostureAlerts from "./components/PostureAlerts";
+import { APP_TITLE } from "./lib/alerts";
 
 // Plex Sans Thai covers both the English UI and the Thai helper text
 const plexThai = IBM_Plex_Sans_Thai({
@@ -18,7 +20,7 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "NangTrong – Posture Monitor",
+  title: APP_TITLE,
   description: "Real-time sitting posture monitoring and historical analytics",
 };
 
@@ -44,6 +46,7 @@ export default function RootLayout({
           Skip to content
         </a>
         <Navbar />
+        <PostureAlerts />
         <main id="content" className="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-8 lg:pt-8">
           {children}
         </main>

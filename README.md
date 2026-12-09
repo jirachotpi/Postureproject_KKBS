@@ -17,6 +17,8 @@
 | 🎥 **Live posture tracking** | วาดโครงร่างบนภาพกล้อง สีของกระดูกแต่ละส่วนเปลี่ยนตามสถานะของตัวชี้วัดนั้น |
 | 📊 **Weighted Risk Score** | รวม 4 ตัวชี้วัด: คอยื่น (Forward Head) 30% · หลังค่อม (Slump) 35% · ยกแขน 20% · ไหล่เอียง 15% |
 | 🎯 **Personal calibration** | นั่งปกติ 5 วินาที ระบบเรียนรู้ค่าเฉลี่ยและส่วนเบี่ยงเบนของแต่ละคน แล้วตั้งเกณฑ์ใหม่ (mean + k·σ) โดยไม่ต่ำกว่าเกณฑ์มาตรฐาน |
+| 🔔 **Alerts** | เมื่อนั่งผิดท่าถึงระดับ BAD และ CRITICAL จะมีเสียงเตือน แจ้งเตือนบนเดสก์ท็อป (ถ้าอนุญาต) และชื่อแท็บเปลี่ยน แล้วเตือนซ้ำตามช่วงเวลาที่ตั้งไว้ ทำงานทุกหน้าตราบที่เปิดแท็บ NangTrong ไว้ |
+| 🔒 **Private by default** | backend รับการเชื่อมต่อจากเครื่องนี้เท่านั้น ภาพจากกล้องไม่ออกนอกเครื่อง เว็บอื่นอ่านภาพหรือเปลี่ยนค่าไม่ได้ |
 | ⏱️ **Time-buffered states** | GOOD → WARNING → BAD → CRITICAL ตามระยะเวลาที่นั่งผิดท่าต่อเนื่อง ไม่แจ้งเตือนจากการขยับชั่วคราว |
 | 🧍 **Auto side & stand detection** | เลือกด้านซ้าย/ขวาที่กล้องเห็นชัดกว่าอัตโนมัติ หยุดนับเวลาเมื่อผู้ใช้ลุกขึ้นยืน และเตือนเมื่อกล้องไม่ได้มองจากด้านข้างตรงๆ |
 | 📈 **Analytics & Streaks** | สถิติรายวัน/สัปดาห์/เดือน, Ergonomic score, ปฏิทิน Streak และ Achievement badges |
@@ -73,56 +75,81 @@ flowchart LR
 │       ├── achievements/     # Streaks & badges
 │       ├── exercises/        # ท่ายืดเหยียดแนะนำตามสถานะปัจจุบัน
 │       ├── settings/         # เกณฑ์แจ้งเตือน, กล้อง, Calibrate
-│       ├── components/       # Navbar, UI ที่ใช้ร่วมกัน (ui.tsx), ชุดไอคอน (icons.tsx)
+│       ├── components/       # Navbar, PostureAlerts, UI ที่ใช้ร่วมกัน (ui.tsx), ชุดไอคอน (icons.tsx)
 │       ├── globals.css       # สีของธีมขาว/ดำ (CSS variables)
-│       └── lib/api.ts        # API base URL + date helpers
+│       └── lib/              # api.ts (API + date helpers), alerts.ts, preferences.ts
 └── .github/workflows/ci.yml
 ```
 
 ## 🚀 Getting Started
 
-### 1. Backend
+ต้องใช้ **Python 3.11** และ **Node.js 20 ขึ้นไป**
 
-ต้องใช้ **Python 3.11**
+### 1. ติดตั้ง (ครั้งแรกครั้งเดียว)
 
-```bash
-cd backend
+```powershell
 python -m venv .venv
-.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-python main.py                  # http://localhost:8000
+.venv\Scripts\activate                  # macOS/Linux: source .venv/bin/activate
+pip install -r backend/requirements.txt
+cd frontend; npm install; npm run build; cd ..
 ```
+
+`npm run build` สร้างหน้าเว็บเป็นไฟล์ไว้ที่ `frontend/out` ให้ backend เปิดให้เอง ถ้าแก้โค้ด frontend ต้อง build ใหม่
+
+### 2. เปิดใช้งาน
+
+```powershell
+cd backend
+python main.py --open                    # เปิด http://localhost:8000 ในเบราว์เซอร์
+```
+
+โปรแกรมเดียวทำทั้งกล้อง API และหน้าเว็บ (ไม่ต้องใส่ `--open` ถ้าไม่ต้องการให้เปิดเบราว์เซอร์เอง)
+
+1. วางกล้องด้านข้างลำตัว ให้เห็น หู ไหล่ และสะโพก
+2. ไปหน้า **Settings** กด **Start calibration** แล้วนั่งตัวตรงตามปกติ 5 วินาที
+3. ในหน้า Settings กด **Enable** เพื่ออนุญาตการแจ้งเตือน แล้วกด **Test alert** ลองฟังเสียง
+4. เปิดแท็บ NangTrong ทิ้งไว้ แล้วทำงานตามปกติ ระบบจะเตือนเมื่อนั่งผิดท่านานเกินไป
+
+**ข้อจำกัดของการแจ้งเตือน:** ต้องเปิดแท็บ NangTrong ไว้ (ย่อหน้าต่างหรือสลับไปแท็บอื่นได้)
+เบราว์เซอร์อนุญาตให้เล่นเสียงหลังจากคลิกบนหน้าเว็บแล้วอย่างน้อยหนึ่งครั้ง และแท็บที่อยู่เบื้องหลังนานๆ อาจตรวจสถานะแค่นาทีละครั้ง
+
+### ตั้งค่าเพิ่มเติม
 
 - **MongoDB (optional):** เปิดที่ `mongodb://localhost:27017/` เพื่อเก็บสถิติในฐานข้อมูล `ErgoSideDB`
   (เปลี่ยนได้ด้วย env `MONGO_URI`) ถ้าไม่เปิด ระบบจะบันทึกลง `backend/stats.json`
 - ค่าที่ตั้งไว้และผล Calibrate ถูกบันทึกใน `backend/config.json`
-- ใช้กล้องตัวที่ `0` เป็นค่าเริ่มต้น เปลี่ยนได้จากหน้า Settings (เลขกล้องหรือ URL ของ IP camera)
+- ใช้กล้องตัวที่ `0` เป็นค่าเริ่มต้น เปลี่ยนได้จากหน้า Settings: เลขกล้อง (0–99) หรือ URL ของ IP camera / DroidCam
+  (`http://`, `https://`, `rtsp://`) ระบบไม่รับ path ของไฟล์
 - `mediapipe` ถูกล็อกไว้ที่ **0.10.21** เพราะเป็นเวอร์ชันล่าสุดที่ยังมี `mp.solutions.pose`
   (ตั้งแต่ 0.10.30 ถูกถอดออก) และเวอร์ชันนี้ต้องใช้ `numpy < 2` จึงล็อก `numpy==1.26.4` ไว้ด้วย
   ส่วน 0.10.13 ที่เคยใช้ถูกถอดออกจาก PyPI แล้ว
 - รัน backend โดยไม่เปิดกล้องได้ด้วย env `POSTURE_DISABLE_CAMERA=1` (ใช้ตอนพัฒนา frontend หรือรันเทสต์)
-- **เปลี่ยน port / host:** ใช้ env `PORT` (ค่าเริ่มต้น `8000`) และ `HOST` (ค่าเริ่มต้น `0.0.0.0`) เช่นเมื่อโปรแกรมอื่นใช้ port 8000 อยู่
-  แล้วชี้ frontend ไปที่ port ใหม่ด้วย `NEXT_PUBLIC_API_BASE` ใน `frontend/.env.local`
+- **เปลี่ยน port:** env `PORT` (ค่าเริ่มต้น `8000`) เช่นเมื่อโปรแกรมอื่นใช้ port 8000 อยู่ หน้าเว็บที่ build แล้วจะเรียก API จาก port เดียวกันเอง
   ```powershell
-  $env:PORT = "8001"; python main.py        # macOS/Linux: PORT=8001 python main.py
+  $env:PORT = "8001"; python main.py       # macOS/Linux: PORT=8001 python main.py
   ```
-- `HOST=0.0.0.0` เปิดให้เครื่องอื่นในเครือข่ายเดียวกันเข้าถึงได้ **รวมถึงภาพจากกล้องที่ `/video_feed`**
-  ถ้าใช้บนเครื่องเดียว หรือใช้ Wi-Fi สาธารณะ ให้ตั้ง `HOST=127.0.0.1`
 
-### 2. Frontend
+| env | ค่าเริ่มต้น | ใช้ทำอะไร |
+| :-- | :-- | :-- |
+| `HOST` | `127.0.0.1` | รับการเชื่อมต่อจากเครื่องนี้เท่านั้น `0.0.0.0` เปิดให้เครื่องอื่นในเครือข่ายเข้าได้ **รวมถึงภาพจากกล้อง** และเปลี่ยนค่าได้โดยไม่ต้องล็อกอิน |
+| `ALLOWED_HOSTS` | – | ชื่อโฮสต์เพิ่มเติมที่ยอมรับ (คั่นด้วย `,`) นอกจาก `localhost` และ `127.0.0.1` |
+| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | เว็บที่เรียก API ข้าม origin ได้ (หน้าเว็บตอน `npm run dev`) |
+| `FRONTEND_DIR` | `frontend/out` | โฟลเดอร์หน้าเว็บที่ build แล้ว |
 
-```bash
-cd frontend
-npm install
-npm run dev                     # http://localhost:3000
+### พัฒนา frontend
+
+เปิด 2 เทอร์มินัล:
+
+```powershell
+cd backend; python main.py               # เทอร์มินัลที่ 1: API ที่ http://localhost:8000
 ```
 
-ถ้า backend ไม่ได้อยู่ที่ `http://localhost:8000` ให้คัดลอก `.env.example` เป็น `.env.local` แล้วแก้ `NEXT_PUBLIC_API_BASE`
+```powershell
+cd frontend; npm run dev                 # เทอร์มินัลที่ 2: http://localhost:3000 (hot reload)
+```
 
-### 3. ใช้งาน
-1. วางกล้องด้านข้างลำตัว ให้เห็น หู ไหล่ และสะโพก
-2. กด **Calibrate** แล้วนั่งตัวตรงตามปกติ 5 วินาที
-3. ดูสถานะแบบ Real-time ที่ Dashboard และสถิติย้อนหลังที่ Analytics
+ตอน `npm run dev` หน้าเว็บเรียก API ที่ `http://localhost:8000` ถ้า backend อยู่ที่อื่น ให้คัดลอก `.env.example` เป็น `.env.local` แล้วแก้ `NEXT_PUBLIC_API_BASE`
+(ค่านี้ใช้เฉพาะตอน dev หน้าเว็บที่ build แล้วเรียก API จากเซิร์ฟเวอร์ที่เปิดหน้านั้นเสมอ)
 
 ## 🔌 API
 
@@ -132,10 +159,11 @@ npm run dev                     # http://localhost:3000
 | `GET /status` | สถานะท่านั่ง, risk score, ค่าของแต่ละตัวชี้วัด, `cva_angle` และ `camera_side_on` (กล้องมองจากด้านข้างหรือไม่) |
 | `GET /health` | สถานะ backend, กล้อง และที่เก็บข้อมูล (mongodb / json) |
 | `POST /calibrate` | เริ่ม Calibrate 5 วินาที |
-| `GET /settings`, `POST /settings` | ดูและปรับเกณฑ์แจ้งเตือน (`slump_threshold`, `fhp_threshold`) |
-| `POST /camera` | เปลี่ยนกล้อง (`{"source": "1"}` หรือ URL) |
+| `GET /settings`, `POST /settings` | ดูและปรับเกณฑ์แจ้งเตือน (`slump_threshold`, `fhp_threshold`) เบราว์เซอร์ที่เปิด `/settings` ตรงๆ จะถูกพาไปหน้า Settings (`/settings/`) |
+| `POST /camera` | เปลี่ยนกล้อง (`{"source": "1"}` หรือ URL แบบ http(s) / rtsp) |
 | `GET /statistics` | เวลาที่อยู่ในแต่ละสถานะของวันนี้ |
 | `GET /history` | สถิติทุกวัน พร้อม ergonomic score และสัดส่วนแต่ละสถานะ |
+| `GET /` | หน้าเว็บที่ build แล้ว (`frontend/out`) |
 
 เอกสาร API แบบ interactive: `http://localhost:8000/docs`
 
@@ -147,7 +175,7 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
-ทดสอบ risk score, state machine, การ Calibrate, การบันทึก config, การขึ้นวันใหม่หลังเที่ยงคืน, fallback เมื่อไม่มี MongoDB และ API ทุก endpoint (ไม่ต้องใช้กล้อง)
+ทดสอบ risk score, state machine, การ Calibrate, การบันทึก config, การขึ้นวันใหม่หลังเที่ยงคืน, fallback เมื่อไม่มี MongoDB, API ทุก endpoint, การกันโฮสต์และ CORS ที่ไม่รู้จัก, การไม่รับไฟล์เป็นแหล่งกล้อง และการเปิดหน้าเว็บที่ build แล้ว (ไม่ต้องใช้กล้อง)
 
 ```bash
 cd frontend

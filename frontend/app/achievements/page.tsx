@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useMemo } from "react";
 
-import { API_BASE, getJson, isHistory, toDateKey, parseDateKey, daysAgo } from "../lib/api";
+import { API_LABEL, getJson, isHistory, toDateKey, parseDateKey, daysAgo } from "../lib/api";
 import { Badge, Banner, Card, CardHeader, PageHeader, ProgressBar, Segmented, StatTile, TONE, alpha, cx } from "../components/ui";
 import { IconActivity, IconAlert, IconAward, IconCheck, IconFlame, IconLock, IconStar, IconTrophy } from "../components/icons";
 
@@ -357,7 +357,7 @@ export default function AchievementsPage() {
 
             {loaded && !backendOnline && (
                 <Banner color={TONE.warn} icon={<IconAlert className="h-5 w-5" />} title="Showing demo data">
-                    The backend at <code className="font-mono">{API_BASE}</code> is not reachable, so these numbers are sample history.
+                    The backend at <code className="font-mono">{API_LABEL}</code> is not reachable, so these numbers are sample history.
                 </Banner>
             )}
 
