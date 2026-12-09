@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 
-import { API_BASE } from "../lib/api";
+import { getJson, isStatus } from "../lib/api";
 import { Badge, Banner, Button, Card, PageHeader, Segmented, TONE, alpha, cx } from "../components/ui";
 import { IconAlert, IconCheck, IconChevronDown, IconClock, IconPlay, IconRotate } from "../components/icons";
 
@@ -397,8 +397,7 @@ export default function ExercisesPage() {
 
     useEffect(() => {
         const poll = setInterval(() => {
-            fetch(`${API_BASE}/status`, { cache: "no-store" })
-                .then(r => r.json())
+            getJson<{ state: string }>("/status", isStatus)
                 .then(d => { setCurrentState(d.state); })
                 .catch(() => { setCurrentState(null); });
         }, 2000);

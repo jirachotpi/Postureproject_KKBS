@@ -28,6 +28,40 @@ export function daysAgo(n: number): Date {
     return d;
 }
 
+/**
+ * Thrown when something answers at API_BASE but it is not the NangTrong backend
+ * (an HTTP error, or JSON of the wrong shape). Another local app may hold port 8000.
+ * A network failure (nothing listening) stays a plain TypeError from fetch.
+ */
+export class BackendMismatchError extends Error {
+    name = "BackendMismatchError";
+}
+
+/** GET a backend endpoint and check the response before any page trusts it. */
+export async function getJson<T>(path: string, isValid: (data: unknown) => boolean, init?: RequestInit): Promise<T> {
+    const res = await fetch(`${API_BASE}${path}`, { cache: "no-store", ...init });
+    if (!res.ok) throw new BackendMismatchError(`${path} returned HTTP ${res.status}`);
+    const data: unknown = await res.json().catch(() => undefined);
+    if (!isValid(data)) throw new BackendMismatchError(`${path} returned an unexpected response`);
+    return data as T;
+}
+
+const isRecord = (d: unknown): d is Record<string, unknown> =>
+    typeof d === "object" && d !== null && !Array.isArray(d);
+
+export const isHealth = (d: unknown) =>
+    isRecord(d) && isRecord(d.camera) && typeof d.camera.online === "boolean";
+
+export const isStatus = (d: unknown) =>
+    isRecord(d) && typeof d.state === "string" && typeof d.risk_score === "number";
+
+/** { "YYYY-MM-DD": {...}, ... }; an empty object is a valid (new) history. */
+export const isHistory = (d: unknown) =>
+    isRecord(d) && Object.entries(d).every(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && isRecord(v));
+
+export const isTodayStats = (d: unknown) =>
+    isRecord(d) && typeof d.total_sitting_seconds === "number" && isRecord(d.states);
+
 export interface Health {
     status: string;
     camera: { source: string | null; online: boolean; last_frame_at: number | null };

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 
-import { API_BASE } from "./lib/api";
+import { API_BASE, getJson, isStatus } from "./lib/api";
 import { Badge, Banner, Button, Card, CardHeader, PageHeader, ProgressBar, Spinner, StatTile, TONE, alpha } from "./components/ui";
 import { IconActivity, IconAlert, IconServer, IconTarget, IconUser, IconVideo, IconVideoOff } from "./components/icons";
 
@@ -111,8 +111,7 @@ export default function PostureDashboard() {
   useEffect(() => {
     const interval = setInterval(async () => {
       try {
-        const res = await fetch(`${API_BASE}/status`, { cache: "no-store" });
-        const data: Status = await res.json();
+        const data = await getJson<Status>("/status", isStatus);
         setStatus(data);
         setBackendOnline(true);
       } catch {

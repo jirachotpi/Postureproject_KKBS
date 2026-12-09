@@ -2,7 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { API_BASE, type Health } from "../lib/api";
+import { API_BASE, BackendMismatchError, getJson, isHealth, type Health } from "../lib/api";
 import { TONE, cx } from "./ui";
 import { IconMoon, IconSun } from "./icons";
 
@@ -53,17 +53,18 @@ function ThemeToggle() {
 export default function Navbar() {
     const pathname = usePathname();
     const [health, setHealth] = useState<Health | null>(null);
+    // Something answered, but not with the NangTrong /health shape
+    const [wrongService, setWrongService] = useState(false);
 
     // Poll the backend so the status reflects reality, not a hard-coded "Live"
     useEffect(() => {
         let cancelled = false;
         const check = async () => {
             try {
-                const res = await fetch(`${API_BASE}/health`, { cache: "no-store" });
-                const data: Health = await res.json();
-                if (!cancelled) setHealth(data);
-            } catch {
-                if (!cancelled) setHealth(null);
+                const data = await getJson<Health>("/health", isHealth);
+                if (!cancelled) { setHealth(data); setWrongService(false); }
+            } catch (err) {
+                if (!cancelled) { setHealth(null); setWrongService(err instanceof BackendMismatchError); }
             }
         };
         check();
@@ -71,12 +72,16 @@ export default function Navbar() {
         return () => { cancelled = true; clearInterval(id); };
     }, []);
 
-    const status = !health
+    const status = wrongService
+        ? { color: TONE.crit, label: "Wrong backend" }
+        : !health
         ? { color: TONE.idle, label: "Backend offline" }
         : !health.camera.online
             ? { color: TONE.warn, label: "No camera" }
             : { color: TONE.good, label: "Live" };
-    const statusDetail = health
+    const statusDetail = wrongService
+        ? `Another app is answering at ${API_BASE}. Stop it, or point NEXT_PUBLIC_API_BASE at the NangTrong backend.`
+        : health
         ? `Backend ${API_BASE} · storage: ${health.storage === "mongodb" ? "MongoDB" : "local JSON file"}`
         : `Cannot reach ${API_BASE}`;
 

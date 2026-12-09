@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useMemo } from "react";
 
-import { API_BASE, toDateKey } from "../lib/api";
+import { API_BASE, getJson, isHistory, isTodayStats, toDateKey } from "../lib/api";
 import { Badge, Banner, Card, CardHeader, EmptyState, PageHeader, ProgressBar, Segmented, Spinner, StatTile, TONE } from "../components/ui";
 import { IconAlert, IconChart, IconCheck, IconClock, IconStar, IconTrendDown, IconTrendUp } from "../components/icons";
 
@@ -223,14 +223,11 @@ export default function AnalyticsPage() {
 
         async function fetchData() {
             try {
-                const [historyRes, statsRes] = await Promise.all([
-                    fetch(`${API_BASE}/history`, { cache: "no-store" }),
-                    fetch(`${API_BASE}/statistics`, { cache: "no-store" }),
+                const [historyData, statsData] = await Promise.all([
+                    getJson<History>("/history", isHistory),
+                    getJson<TodayStats>("/statistics", isTodayStats),
                 ]);
                 if (cancelled) return;
-
-                const historyData: History = await historyRes.json();
-                const statsData: TodayStats = await statsRes.json();
 
                 setHistory(historyData);
                 setTodayStats(statsData);

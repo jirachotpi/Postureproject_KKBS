@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useMemo } from "react";
 
-import { API_BASE, toDateKey, parseDateKey, daysAgo } from "../lib/api";
+import { API_BASE, getJson, isHistory, toDateKey, parseDateKey, daysAgo } from "../lib/api";
 import { Badge, Banner, Card, CardHeader, PageHeader, ProgressBar, Segmented, StatTile, TONE, alpha, cx } from "../components/ui";
 import { IconActivity, IconAlert, IconAward, IconCheck, IconFlame, IconLock, IconStar, IconTrophy } from "../components/icons";
 
@@ -330,9 +330,8 @@ export default function AchievementsPage() {
     const [filter, setFilter] = useState<"all" | "streak" | "quality" | "consistency">("all");
 
     useEffect(() => {
-        fetch(`${API_BASE}/history`)
-            .then(r => r.json())
-            .then((data: History) => { setHistory(data); setBackendOnline(true); })
+        getJson<History>("/history", isHistory)
+            .then(data => { setHistory(data); setBackendOnline(true); })
             .catch(() => { setHistory(generateMockHistory()); setBackendOnline(false); })
             .finally(() => setLoaded(true));
     }, []);

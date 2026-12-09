@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
 
-import { API_BASE } from "../lib/api";
+import { API_BASE, getJson, isStatus } from "../lib/api";
 import { Badge, Banner, Button, Card, CardHeader, PageHeader, ProgressBar, Spinner, TONE, cx } from "../components/ui";
 import { IconAlert, IconBell, IconCamera, IconCheck, IconInfo, IconSave, IconSliders, IconTarget, IconVolume } from "../components/icons";
 
@@ -232,7 +232,7 @@ export default function SettingsPage() {
         }, 100);
         setTimeout(() => {
             setCalibrating(false);
-            fetch(`${API_BASE}/status`).then(r => r.json())
+            getJson<{ is_calibrated: boolean }>("/status", isStatus)
                 .then(d => setCalibStatus({ is_calibrated: d.is_calibrated })).catch(() => { });
         }, 5500);
     };
