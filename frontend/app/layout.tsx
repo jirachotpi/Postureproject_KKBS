@@ -18,7 +18,7 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ErgoSide – Posture Monitor",
+  title: "NangTrong – Posture Monitor",
   description: "Real-time sitting posture monitoring and historical analytics",
 };
 

@@ -106,7 +106,7 @@ export default function Navbar() {
         <header className="sticky top-0 z-40 border-b border-line bg-bg/90 backdrop-blur">
             <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-10 px-4 sm:px-6 lg:px-8">
                 <Link href="/" className="text-[17px] font-semibold tracking-[-0.02em] text-fg">
-                    ErgoSide
+                    NangTrong
                 </Link>
 
                 <nav aria-label="Main" className="hidden h-full items-center gap-7 md:flex">

@@ -4,7 +4,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * ErgoSide colour tokens. Light is the default; .dark swaps every value.
+ * NangTrong colour tokens. Light is the default; .dark swaps every value.
  * Status colours keep one meaning on every page (good / warning / bad / critical
  * / away / idle) and are darker in light mode so text on white passes WCAG AA.
  */

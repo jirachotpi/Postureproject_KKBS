@@ -119,7 +119,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="OhO Posture API", lifespan=lifespan)
+app = FastAPI(title="NangTrong Posture API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

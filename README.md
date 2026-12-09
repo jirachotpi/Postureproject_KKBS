@@ -1,4 +1,4 @@
-# ErgoSide — AI Posture Monitor
+# NangTrong (นั่งตรง) — AI Posture Monitor
 
 ระบบตรวจจับท่านั่งแบบ Real-time จากกล้องด้านข้าง เพื่อป้องกันอาการ **Office Syndrome**
 ใช้ **MediaPipe Pose** หาจุดข้อต่อ คำนวณ **Weighted Risk Score (0–100)** จาก 4 ตัวชี้วัด
