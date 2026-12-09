@@ -2,56 +2,139 @@ import cv2
 import mediapipe as mp
 import numpy as np
 import time
+import threading
 from collections import deque
 from datetime import datetime
 import json
 import os
 from pymongo import MongoClient
+from pymongo.errors import PyMongoError
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+POSTURE_STATES = ("GOOD", "WARNING", "BAD", "CRITICAL")
 
 
 # =====================================================================
 # Statistics & Logging Engine
 # =====================================================================
 class PostureStatistics:
-    def __init__(self, db_name="ErgoSideDB", collection_name="posture_stats"):
-        self.client = MongoClient("mongodb://localhost:27017/")
-        self.db = self.client[db_name]
-        self.collection = self.db[collection_name]
-        self.current_date = datetime.now().strftime("%Y-%m-%d")
-        if not self.collection.find_one({"_id": self.current_date}):
-            self._init_day_structure()
+    """
+    Seconds spent in each posture state, one record per day.
 
-    def _init_day_structure(self):
-        self.collection.insert_one({
-            "_id": self.current_date,
-            "total_sitting_seconds": 0,
-            "states": {"GOOD": 0, "WARNING": 0, "BAD": 0, "CRITICAL": 0},
-            "last_updated": str(datetime.now()),
-        })
+    Stored in MongoDB (ErgoSideDB.posture_stats) when it is reachable;
+    otherwise falls back to a local JSON file so the app still runs
+    without a database. The day key is computed on every write, so a
+    session that runs past midnight starts a new record.
+    """
 
-    def update(self, state, duration_sec):
-        self.collection.update_one(
-            {"_id": self.current_date},
-            {
-                "$inc": {"total_sitting_seconds": duration_sec, f"states.{state}": duration_sec},
-                "$set": {"last_updated": str(datetime.now())},
-            },
-        )
+    def __init__(self, mongo_uri=None, db_name="ErgoSideDB",
+                 collection_name="posture_stats", fallback_path=None):
+        self.mongo_uri = mongo_uri or os.getenv("MONGO_URI", "mongodb://localhost:27017/")
+        self.fallback_path = (fallback_path or os.getenv("POSTURE_STATS_FILE")
+                              or os.path.join(BASE_DIR, "stats.json"))
+        self._lock = threading.Lock()
+        self.collection = None
+        self._days: dict = {}
+
+        try:
+            client = MongoClient(self.mongo_uri, serverSelectionTimeoutMS=2000)
+            client.admin.command("ping")
+            self.collection = client[db_name][collection_name]
+            self.backend = "mongodb"
+        except PyMongoError as e:
+            print(f"[PostureStatistics] MongoDB unavailable ({e.__class__.__name__}); "
+                  f"saving statistics to {self.fallback_path}")
+            self.backend = "json"
+            self._days = self._load_json()
+
+    # ---------------------------------------------------------------
+    @staticmethod
+    def today_key() -> str:
+        return datetime.now().strftime("%Y-%m-%d")
+
+    @staticmethod
+    def _normalize(day_id: str, doc: dict | None) -> dict:
+        doc = doc or {}
+        states = doc.get("states", {}) or {}
+        return {
+            "_id": day_id,
+            "total_sitting_seconds": doc.get("total_sitting_seconds", 0),
+            "states": {s: states.get(s, 0) for s in POSTURE_STATES},
+            "last_updated": doc.get("last_updated"),
+        }
+
+    def _load_json(self) -> dict:
+        if not os.path.exists(self.fallback_path):
+            return {}
+        try:
+            with open(self.fallback_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def _save_json(self):
+        tmp = self.fallback_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self._days, f, indent=2)
+        os.replace(tmp, self.fallback_path)
+
+    # ---------------------------------------------------------------
+    def update(self, state: str, duration_sec: float):
+        if state not in POSTURE_STATES:
+            return
+        day = self.today_key()
+        now = str(datetime.now())
+        try:
+            if self.collection is not None:
+                self.collection.update_one(
+                    {"_id": day},
+                    {
+                        "$inc": {"total_sitting_seconds": duration_sec, f"states.{state}": duration_sec},
+                        "$set": {"last_updated": now},
+                    },
+                    upsert=True,
+                )
+            else:
+                with self._lock:
+                    rec = self._days.setdefault(day, self._normalize(day, None))
+                    rec["total_sitting_seconds"] += duration_sec
+                    rec["states"][state] = rec["states"].get(state, 0) + duration_sec
+                    rec["last_updated"] = now
+                    self._save_json()
+        except (PyMongoError, OSError) as e:
+            print(f"[PostureStatistics] Failed to record stats: {e}")
+
+    def today(self) -> dict:
+        day = self.today_key()
+        if self.collection is not None:
+            return self._normalize(day, self.collection.find_one({"_id": day}))
+        with self._lock:
+            return self._normalize(day, self._days.get(day))
+
+    def history(self) -> dict:
+        """All recorded days, keyed by YYYY-MM-DD, oldest first."""
+        if self.collection is not None:
+            docs = {d["_id"]: d for d in self.collection.find({})}
+        else:
+            with self._lock:
+                docs = dict(self._days)
+        return {k: self._normalize(k, docs[k]) for k in sorted(docs)}
 
     @property
     def data(self):
-        return self.collection.find_one({"_id": self.current_date}) or {}
+        return self.today()
 
 
 # =====================================================================
 # Configuration Manager
 # =====================================================================
 class PostureConfig:
-    def __init__(self, filename="config.json"):
-        self.filename = filename
+    def __init__(self, filename=None):
+        self.filename = (filename or os.getenv("POSTURE_CONFIG_FILE")
+                         or os.path.join(BASE_DIR, "config.json"))
         self.defaults = {
-            "slump_threshold": 15.0,
-            "fhp_threshold": 0.15,
+            "slump_threshold": 11.0,
+            "fhp_threshold": 0.29,
             "camera_source": "0"
         }
         self.data = self.defaults.copy()
@@ -62,15 +145,15 @@ class PostureConfig:
             self.save(self.defaults)
             return self.defaults.copy()
         try:
-            with open(self.filename, 'r') as f:
+            with open(self.filename, 'r', encoding="utf-8") as f:
                 return {**self.defaults, **json.load(f)}
-        except:
+        except (OSError, ValueError):
             return self.defaults.copy()
 
     def save(self, data):
         self.data.update(data)
-        with open(self.filename, 'w') as f:
-            json.dump(self.data, f, indent=4)
+        with open(self.filename, 'w', encoding="utf-8") as f:
+            json.dump(self.data, f, indent=4, default=float)
 
 
 # =====================================================================
@@ -86,6 +169,71 @@ def angle_3pts(a, b, c):
     v2 = np.array([c[0] - b[0], c[1] - b[1]], dtype=float)
     cos_a = np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2) + 1e-9)
     return float(np.degrees(np.arccos(np.clip(cos_a, -1.0, 1.0))))
+
+
+# Side-on check: from a true side view both shoulders overlap horizontally.
+# A gap above this share of the torso length means the camera sees the user
+# at an angle, and the sagittal angles below are no longer reliable.
+# 0.5 from test clips: clear side views gave up to 0.47 (MediaPipe guesses the
+# hidden far shoulder near the throat), people turned towards the camera 0.51-0.79.
+SIDE_VIEW_MAX_SHOULDER_GAP = 0.5
+
+
+class SideViewCheck:
+    """Is the camera side-on? Smoothed over the last `window` frames so one bad
+    landmark guess does not flash a warning. Frames where either shoulder is
+    hidden say nothing (from a true side view the far shoulder often is)."""
+
+    def __init__(self, window: int = 30):
+        self._votes: deque = deque(maxlen=window)
+
+    @property
+    def side_on(self) -> bool:
+        return sum(self._votes) * 2 >= len(self._votes) if self._votes else True
+
+    def update(self, lsh, rsh, sh, hip) -> bool:
+        torso = float(np.hypot(sh[0] - hip[0], sh[1] - hip[1]))
+        if lsh is not None and rsh is not None and torso > 0:
+            self._votes.append(abs(lsh[0] - rsh[0]) / torso <= SIDE_VIEW_MAX_SHOULDER_GAP)
+        return self.side_on
+
+    def reset(self):
+        self._votes.clear()
+
+
+def compute_posture_metrics(ear, sh, hip, elbow, lsh, rsh, facing_dir, torso):
+    """Raw posture metrics from one frame's 2D keypoints (pixel coordinates).
+
+    Shared by the live monitor and the offline evaluation (evaluation/evaluate.py),
+    so both measure exactly the same thing.
+
+    - fhp_ratio:    horizontal ear-shoulder offset / torso length (forward = positive)
+    - cva:          craniovertebral-angle proxy in degrees: the shoulder-to-ear line
+                    against the horizontal. Clinical CVA uses C7 and the tragus;
+                    MediaPipe has neither, so the shoulder stands in for C7.
+                    Lower = more forward head (clinical cut-off is about 48-50 deg).
+    - slump_angle:  forward lean of the shoulder-hip line from the vertical, degrees.
+                    Leaning back (reclining against the backrest) counts as 0,
+                    not as slumping.
+    - trunk_lean:   the same angle signed: forward positive, backward negative
+    - arm_raise:    hip-shoulder-elbow angle, degrees (0 if no elbow)
+    - shoulder_sym: vertical left/right shoulder gap / torso length
+    - shoulder_gap: horizontal left/right shoulder gap / torso length (side-on check)
+    """
+    fhp = (ear[0] - sh[0]) * facing_dir / torso
+    cva = float(np.degrees(np.arctan2(sh[1] - ear[1], (ear[0] - sh[0]) * facing_dir)))
+    # forward = shoulder ahead of the hip in the direction the user faces;
+    # image y grows downwards, so hip_y - sh_y > 0 when the shoulder is above the hip
+    lean = float(np.degrees(np.arctan2((sh[0] - hip[0]) * facing_dir, hip[1] - sh[1])))
+    slump = max(0.0, lean)
+    arm = angle_3pts(hip, sh, elbow) if elbow else 0.0
+    both = lsh is not None and rsh is not None
+    sym = abs(lsh[1] - rsh[1]) / torso if both else 0.0
+    gap = abs(lsh[0] - rsh[0]) / torso if both else 0.0
+    return {
+        "fhp_ratio": float(fhp), "cva": cva, "slump_angle": slump, "trunk_lean": lean,
+        "arm_raise": float(arm), "shoulder_sym": float(sym), "shoulder_gap": float(gap),
+    }
 
 
 # =====================================================================
@@ -133,15 +281,18 @@ class MedianSmoother:
 class AdaptiveThresholds:
     """
     Stores per-metric warning/bad/critical thresholds.
-    Default values follow ergonomic industry standards.
+    Defaults (used until the user calibrates) were fitted on 256 side-view photos
+    (Kaggle "Sitting Posture Side-View 3-Keypoint"): warn = 90th percentile of
+    good-posture photos, crit = 90th percentile of bad-posture photos, bad = midway.
+    See backend/evaluation/README.md.
     After calibration, thresholds are personalised from the user's baseline.
     """
 
     def __init__(self):
-        self.fhp:          dict = {"warn": 0.10, "bad": 0.18, "crit": 0.28}
-        self.slump:        dict = {"warn": 10.0, "bad": 18.0, "crit": 28.0}
-        self.arm_raise:    dict = {"warn": 35.0, "bad": 55.0, "crit": 75.0}
-        self.shoulder_sym: dict = {"warn": 0.05, "bad": 0.10, "crit": 0.16}
+        self.fhp:          dict = {"warn": 0.29, "bad": 0.37, "crit": 0.45}
+        self.slump:        dict = {"warn": 11.0, "bad": 25.0, "crit": 40.0}
+        self.arm_raise:    dict = {"warn": 44.0, "bad": 57.0, "crit": 70.0}
+        self.shoulder_sym: dict = {"warn": 0.13, "bad": 0.18, "crit": 0.22}
         self._bufs: dict = {k: [] for k in ("fhp", "slump", "arm_raise", "shoulder_sym")}
         self.is_calibrated: bool = False
 
@@ -263,7 +414,11 @@ class ErgonomicStateMachine:
     WARN_SEC = 15.0
     BAD_SEC  = 30.0
     CRIT_SEC = 60.0
-    RISK_THRESHOLD = 28.0   # score > 28 / 100 is considered "problematic"
+    # score > 33 / 100 is "problematic". Fitted with the default thresholds above:
+    # recall and specificity stay balanced (kappa 0.66-0.68) from 33 to 37 on the
+    # fitting photos, and the low end is taken because the 15/30/60 s buffer
+    # already filters short false alarms.
+    RISK_THRESHOLD = 33.0
 
     def __init__(self):
         self.state: str = "GOOD"
@@ -465,15 +620,14 @@ class PostureMonitorApp:
         self.sm_arm      = MetricStateMachine("arm")
         self.sm_shoulder = MetricStateMachine("shoulder")
 
-        # Config & Persistence
-        self.config = PostureConfig()
-        self.apply_config(self.config.data)
-
         # Calibration
         self.is_calibrating:      bool = False
         self.calibration_start:   float = 0.0
         self.baseline_torso:      float | None = None
         self.baseline_shoulder_y: float | None = None
+
+        # Config & Persistence
+        self.config = PostureConfig()
 
         # Exported metrics
         self.current_state         = "GOOD"
@@ -485,9 +639,12 @@ class PostureMonitorApp:
         self.current_arm_raise     = 0.0
         self.current_arm_elbow     = 0.0
         self.current_shoulder_sym  = 0.0
+        self.current_cva           = 0.0
+        self.side_view             = SideViewCheck()
+        self.camera_side_on        = True
         self.is_user_standing      = False
 
-        # Load persisted calibration if exists
+        # Load persisted calibration and manual threshold overrides
         self.load_calibration()
 
         # Landmark index maps per side
@@ -506,46 +663,54 @@ class PostureMonitorApp:
         r_vis = sum(lm[e.value].visibility for e in self.sides["right"].values())
         return "left" if l_vis > r_vis else "right"
 
+    def start_calibration(self):
+        """Begin a 5-second calibration of the user's neutral sitting posture."""
         self.is_calibrating    = True
         self.calibration_start = time.monotonic()
-        self.thresholds        = AdaptiveThresholds()   # reset
-        # Re-apply manual config overrides if they exist
-        self.apply_config(self.config.data)
+        self.thresholds        = AdaptiveThresholds()   # reset to ergonomic defaults
+        self.sm_head, self.sm_spine = MetricStateMachine("head"), MetricStateMachine("spine")
+        self.sm_arm, self.sm_shoulder = MetricStateMachine("arm"), MetricStateMachine("shoulder")
+        self.state_machine = ErgonomicStateMachine()
 
     def apply_config(self, data: dict):
-        """Manually override thresholds from config."""
+        """Apply manual threshold overrides (from the Settings page) and persist them.
+
+        slump_threshold / fhp_threshold set the *warning* level of their metric.
+        They are written into thresholds_data too, so they survive a restart
+        instead of being overwritten by the last calibration.
+        """
         if "slump_threshold" in data:
             self.thresholds.slump["warn"] = float(data["slump_threshold"])
         if "fhp_threshold" in data:
             self.thresholds.fhp["warn"] = float(data["fhp_threshold"])
-        
-        # Load measurements if they exist in config
-        if "baseline_torso" in data:
-            self.baseline_torso = float(data["baseline_torso"])
-        if "baseline_shoulder_y" in data:
-            self.baseline_shoulder_y = float(data["baseline_shoulder_y"])
-        if "thresholds_data" in data:
-            self.thresholds.from_dict(data["thresholds_data"])
-            
-        self.config.save(data)
+        self.config.save({**data, "thresholds_data": self.thresholds.to_dict()})
 
     def save_calibration(self):
         """Save all body measurements and calibrated thresholds."""
         self.config.save({
-            "baseline_torso": self.baseline_torso,
-            "baseline_shoulder_y": self.baseline_shoulder_y,
-            "thresholds_data": self.thresholds.to_dict()
+            "baseline_torso": float(self.baseline_torso),
+            "baseline_shoulder_y": float(self.baseline_shoulder_y),
+            "thresholds_data": self.thresholds.to_dict(),
+            # Keep the manual-override fields in step with the new calibration
+            "slump_threshold": round(self.thresholds.slump["warn"], 2),
+            "fhp_threshold": round(self.thresholds.fhp["warn"], 3),
         })
 
     def load_calibration(self):
-        """Load from config file."""
+        """Restore body measurements and thresholds from config.json."""
         data = self.config.data
-        if "baseline_torso" in data:
-            self.baseline_torso = data["baseline_torso"]
-        if "baseline_shoulder_y" in data:
-            self.baseline_shoulder_y = data["baseline_shoulder_y"]
+        if data.get("baseline_torso") is not None:
+            self.baseline_torso = float(data["baseline_torso"])
+        if data.get("baseline_shoulder_y") is not None:
+            self.baseline_shoulder_y = float(data["baseline_shoulder_y"])
         if "thresholds_data" in data:
             self.thresholds.from_dict(data["thresholds_data"])
+        else:
+            # No saved thresholds yet: the manual overrides are the source of truth
+            if "slump_threshold" in data:
+                self.thresholds.slump["warn"] = float(data["slump_threshold"])
+            if "fhp_threshold" in data:
+                self.thresholds.fhp["warn"] = float(data["fhp_threshold"])
 
     # ------------------------------------------------------------------
     def process_frame(self, frame):
@@ -555,6 +720,8 @@ class PostureMonitorApp:
 
         if not res.pose_landmarks:
             self.current_state = "NO_PERSON"
+            self.side_view.reset()
+            self.camera_side_on = True
             self.current_risk_score = 0.0
             return frame
 
@@ -599,6 +766,7 @@ class PostureMonitorApp:
                 "elbow": elbow, "wrist": wrist,
                 "left_shoulder": lsh, "right_shoulder": rsh}
         draw_skeleton(frame, kpts, self.current_metric_states)
+        self.camera_side_on = self.side_view.update(lsh, rsh, sh, hip)
 
         # ── CALIBRATION ────────────────────────────────────────────
         if self.is_calibrating:
@@ -611,14 +779,12 @@ class PostureMonitorApp:
             cv2.putText(frame, f"CALIBRATING  {countdown}s  — sit naturally",
                         (28, 44), cv2.FONT_HERSHEY_SIMPLEX, 0.80, (255,255,255), 2, cv2.LINE_AA)
 
-            # Collect live samples for personalisation
-            if self.baseline_torso and self.baseline_torso > 0:
-                raw_fhp = (ear[0] - sh[0]) * facing_dir / self.baseline_torso
-                dx, dy  = sh[0]-hip[0], sh[1]-hip[1]
-                raw_slump = abs(90 - abs(np.degrees(np.arctan2(dy, dx))))
-                raw_arm   = angle_3pts(hip, sh, elbow) if elbow else 0.0
-                raw_sym   = abs(lsh[1] - rsh[1]) / self.baseline_torso if (lsh and rsh) else 0.0
-                self.thresholds.collect(raw_fhp, raw_slump, raw_arm, raw_sym)
+            # Collect live samples for personalisation (on the very first
+            # calibration there is no saved torso length yet, so use this frame's)
+            torso = self.baseline_torso or float(np.hypot(sh[0]-hip[0], sh[1]-hip[1]))
+            if torso > 0:
+                m = compute_posture_metrics(ear, sh, hip, elbow, lsh, rsh, facing_dir, torso)
+                self.thresholds.collect(m["fhp_ratio"], m["slump_angle"], m["arm_raise"], m["shoulder_sym"])
 
             if elapsed >= 5.0:
                 self.baseline_torso      = np.hypot(sh[0]-hip[0], sh[1]-hip[1])
@@ -638,20 +804,14 @@ class PostureMonitorApp:
             base_sh_y: float = self.baseline_shoulder_y
 
             # -- Raw metrics --
-            raw_fhp = (ear[0] - sh[0]) * facing_dir
-            self.current_fhp_ratio = float(self.fhp_smoother.update(raw_fhp / TL))
-
-            dx, dy = sh[0]-hip[0], sh[1]-hip[1]
-            self.current_slump_angle = float(abs(90 - abs(np.degrees(np.arctan2(dy, dx)))))
-
-            self.current_arm_raise = float(angle_3pts(hip, sh, elbow)) if elbow else 0.0
-            self.current_arm_elbow = float(angle_3pts(sh, elbow, wrist)) if (elbow and wrist) else 0.0
-
+            m = compute_posture_metrics(ear, sh, hip, elbow, lsh, rsh, facing_dir, TL)
+            self.current_fhp_ratio   = float(self.fhp_smoother.update(m["fhp_ratio"]))
+            self.current_cva         = m["cva"]
+            self.current_slump_angle = m["slump_angle"]
+            self.current_arm_raise   = m["arm_raise"]
+            self.current_arm_elbow   = float(angle_3pts(sh, elbow, wrist)) if (elbow and wrist) else 0.0
             # Shoulder symmetry: |left_y - right_y| / torso  (0 = perfectly level)
-            if lsh and rsh:
-                self.current_shoulder_sym = float(abs(lsh[1] - rsh[1]) / TL)
-            else:
-                self.current_shoulder_sym = 0.0
+            self.current_shoulder_sym = m["shoulder_sym"]
 
             self.is_user_standing = bool((base_sh_y - sh[1]) > TL * 0.4)
 

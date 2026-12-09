@@ -1,0 +1,10 @@
+# Runtime dependencies for the posture backend (Python 3.11)
+# mediapipe 0.10.21 is the newest release that still ships mp.solutions.pose
+# (0.10.30+ removed it) and it needs numpy < 2.
+fastapi==0.105.0
+uvicorn==0.34.0
+pydantic==2.12.5
+numpy==1.26.4
+opencv-python==4.11.0.86
+mediapipe==0.10.21
+pymongo==4.16.0
