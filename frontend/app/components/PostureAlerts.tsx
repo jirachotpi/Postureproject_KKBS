@@ -10,6 +10,7 @@ import {
     ALERT_TEXT, APP_TITLE, NEW_TRACKER, activeLevel, nextAlert, playAlertSound,
     showAlertNotification, unlockAudio, type AlertInput, type AlertTracker,
 } from "../lib/alerts";
+import { readLang } from "../lib/i18n";
 import { loadSettings } from "../lib/preferences";
 
 const POLL_MS = 2000;
@@ -32,7 +33,7 @@ export default function PostureAlerts() {
             if (cancelled) return;
 
             const level = status ? activeLevel(status) : null;
-            const title = level ? `● ${ALERT_TEXT[level].tab} · NangTrong` : APP_TITLE;
+            const title = level ? `● ${ALERT_TEXT[level].tab[readLang()]} · NangTrong` : APP_TITLE;
             if (document.title !== title) document.title = title;
             if (!status) { tracker.current = NEW_TRACKER; return; }
 

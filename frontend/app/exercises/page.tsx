@@ -2,21 +2,21 @@
 import { useState, useEffect, useRef } from "react";
 
 import { getJson, isStatus } from "../lib/api";
+import { useI18n, type Text } from "../lib/i18n";
 import { Badge, Banner, Button, Card, PageHeader, Segmented, TONE, alpha, cx } from "../components/ui";
 import { IconAlert, IconCheck, IconChevronDown, IconClock, IconPlay, IconRotate } from "../components/icons";
 
 // ─── Exercise Data ────────────────────────────────────────────────────────────
-interface Step { text: string }
 interface Exercise {
     id: string;
-    title: string;
-    target: string;
+    title: Text;
+    target: Text;
     duration: number; // seconds to hold/repeat
-    reps?: string;
+    reps?: Text;
     difficulty: "Easy" | "Moderate";
     category: "neck" | "shoulders" | "upper-back";
-    steps: Step[];
-    benefit: string;
+    steps: Text[];
+    benefit: Text;
     illustration: React.ReactNode;
 }
 
@@ -148,122 +148,143 @@ const Illustrations: Record<string, React.ReactNode> = {
 
 const EXERCISES: Exercise[] = [
     {
-        id: "neck_tilt", title: "Neck Side Stretch", target: "Lateral Neck & Upper Trap", duration: 30,
-        reps: "3 × 30s each side", difficulty: "Easy", category: "neck",
-        benefit: "Relieves lateral neck tension from forward head posture",
+        id: "neck_tilt", duration: 30, difficulty: "Easy", category: "neck",
+        title: { en: "Neck Side Stretch", th: "ยืดคอด้านข้าง" },
+        target: { en: "Lateral Neck & Upper Trap", th: "คอด้านข้างและบ่า" },
+        reps: { en: "3 × 30s each side", th: "ข้างละ 3 ครั้ง ครั้งละ 30 วินาที" },
+        benefit: { en: "Relieves lateral neck tension from forward head posture", th: "คลายความตึงของคอด้านข้างที่เกิดจากการยื่นคอ" },
         illustration: Illustrations.neck_tilt,
         steps: [
-            { text: "Sit upright with shoulders relaxed" },
-            { text: "Slowly tilt your right ear toward your right shoulder" },
-            { text: "Hold 30 seconds — do not lift the opposite shoulder" },
-            { text: "Return to center, then repeat on the left side" },
+            { en: "Sit upright with shoulders relaxed", th: "นั่งหลังตรง ปล่อยไหล่สบายๆ" },
+            { en: "Slowly tilt your right ear toward your right shoulder", th: "ค่อยๆ เอียงหูขวาลงหาไหล่ขวา" },
+            { en: "Hold 30 seconds — do not lift the opposite shoulder", th: "ค้างไว้ 30 วินาที อย่ายกไหล่อีกข้างขึ้น" },
+            { en: "Return to center, then repeat on the left side", th: "กลับสู่ท่าตรง แล้วทำซ้ำอีกข้าง" },
         ],
     },
     {
-        id: "neck_rotation", title: "Neck Rotation", target: "Sternocleidomastoid & Cervical Muscles", duration: 20,
-        reps: "5 slow rotations each side", difficulty: "Easy", category: "neck",
-        benefit: "Improves cervical range of motion and reduces stiffness",
+        id: "neck_rotation", duration: 20, difficulty: "Easy", category: "neck",
+        title: { en: "Neck Rotation", th: "หมุนคอ" },
+        target: { en: "Sternocleidomastoid & Cervical Muscles", th: "กล้ามเนื้อคอด้านข้างและกระดูกคอ" },
+        reps: { en: "5 slow rotations each side", th: "หมุนช้าๆ ข้างละ 5 ครั้ง" },
+        benefit: { en: "Improves cervical range of motion and reduces stiffness", th: "เพิ่มระยะการเคลื่อนไหวของคอ และลดอาการคอแข็ง" },
         illustration: Illustrations.neck_rotation,
         steps: [
-            { text: "Keep your spine tall and chin slightly tucked" },
-            { text: "Slowly rotate your head to look over your right shoulder" },
-            { text: "Hold 2–3 seconds at the end range" },
-            { text: "Return to center, then rotate left" },
-            { text: "Perform 5 slow rotations on each side" },
+            { en: "Keep your spine tall and chin slightly tucked", th: "ยืดหลังตรง เก็บคางเล็กน้อย" },
+            { en: "Slowly rotate your head to look over your right shoulder", th: "ค่อยๆ หันศีรษะไปมองข้ามไหล่ขวา" },
+            { en: "Hold 2–3 seconds at the end range", th: "ค้างไว้ 2–3 วินาทีเมื่อหันสุด" },
+            { en: "Return to center, then rotate left", th: "กลับสู่ท่าตรง แล้วหันไปทางซ้าย" },
+            { en: "Perform 5 slow rotations on each side", th: "ทำช้าๆ ข้างละ 5 ครั้ง" },
         ],
     },
     {
-        id: "chin_tuck", title: "Chin Tuck", target: "Deep Cervical Flexors", duration: 10,
-        reps: "10 repetitions × 10s hold", difficulty: "Easy", category: "neck",
-        benefit: "Directly corrects forward head posture — the most common desk syndrome",
+        id: "chin_tuck", duration: 10, difficulty: "Easy", category: "neck",
+        title: { en: "Chin Tuck", th: "เก็บคาง" },
+        target: { en: "Deep Cervical Flexors", th: "กล้ามเนื้อคอชั้นลึกด้านหน้า" },
+        reps: { en: "10 repetitions × 10s hold", th: "10 ครั้ง ค้างครั้งละ 10 วินาที" },
+        benefit: { en: "Directly corrects forward head posture — the most common desk syndrome", th: "แก้อาการคอยื่นโดยตรง ซึ่งเป็นปัญหาที่พบบ่อยที่สุดของคนทำงานหน้าจอ" },
         illustration: Illustrations.chin_tuck,
         steps: [
-            { text: "Sit or stand with good posture" },
-            { text: "Look straight ahead and gently draw chin straight back" },
-            { text: "You should feel a stretch at the base of your skull" },
-            { text: "Hold 10 seconds — imagine making a double chin" },
-            { text: "Release and repeat 10 times" },
+            { en: "Sit or stand with good posture", th: "นั่งหรือยืนตัวตรง" },
+            { en: "Look straight ahead and gently draw chin straight back", th: "มองตรงไปข้างหน้า แล้วค่อยๆ ดึงคางถอยไปข้างหลังตรงๆ" },
+            { en: "You should feel a stretch at the base of your skull", th: "จะรู้สึกตึงบริเวณฐานกะโหลก" },
+            { en: "Hold 10 seconds — imagine making a double chin", th: "ค้างไว้ 10 วินาที นึกภาพว่ากำลังทำคางสองชั้น" },
+            { en: "Release and repeat 10 times", th: "ผ่อนออก แล้วทำซ้ำ 10 ครั้ง" },
         ],
     },
     {
-        id: "shoulder_roll", title: "Shoulder Rolls", target: "Trapezius & Deltoid", duration: 20,
-        reps: "10 forward × 10 backward", difficulty: "Easy", category: "shoulders",
-        benefit: "Releases upper trapezius tension and improves shoulder circulation",
+        id: "shoulder_roll", duration: 20, difficulty: "Easy", category: "shoulders",
+        title: { en: "Shoulder Rolls", th: "หมุนไหล่" },
+        target: { en: "Trapezius & Deltoid", th: "บ่าและหัวไหล่" },
+        reps: { en: "10 forward × 10 backward", th: "หมุนไปหน้า 10 ครั้ง ไปหลัง 10 ครั้ง" },
+        benefit: { en: "Releases upper trapezius tension and improves shoulder circulation", th: "คลายบ่าที่ตึง และช่วยให้เลือดไหลเวียนบริเวณไหล่ดีขึ้น" },
         illustration: Illustrations.shoulder_roll,
         steps: [
-            { text: "Sit upright with arms at your sides" },
-            { text: "Slowly roll both shoulders forward in large circles — 10 times" },
-            { text: "Then roll backward — 10 times" },
-            { text: "Breathe deeply throughout the movement" },
+            { en: "Sit upright with arms at your sides", th: "นั่งหลังตรง ปล่อยแขนไว้ข้างลำตัว" },
+            { en: "Slowly roll both shoulders forward in large circles — 10 times", th: "ค่อยๆ หมุนไหล่ทั้งสองข้างไปข้างหน้าเป็นวงกว้าง 10 ครั้ง" },
+            { en: "Then roll backward — 10 times", th: "จากนั้นหมุนไปข้างหลัง 10 ครั้ง" },
+            { en: "Breathe deeply throughout the movement", th: "หายใจลึกๆ ตลอดการเคลื่อนไหว" },
         ],
     },
     {
-        id: "cross_body_stretch", title: "Cross-Body Shoulder Stretch", target: "Posterior Deltoid & Rhomboid", duration: 30,
-        reps: "3 × 30s each arm", difficulty: "Easy", category: "shoulders",
-        benefit: "Targets the back of the shoulder often tight from mouse use",
+        id: "cross_body_stretch", duration: 30, difficulty: "Easy", category: "shoulders",
+        title: { en: "Cross-Body Shoulder Stretch", th: "ยืดไหล่ข้ามลำตัว" },
+        target: { en: "Posterior Deltoid & Rhomboid", th: "ไหล่ด้านหลังและกล้ามเนื้อระหว่างสะบัก" },
+        reps: { en: "3 × 30s each arm", th: "ข้างละ 3 ครั้ง ครั้งละ 30 วินาที" },
+        benefit: { en: "Targets the back of the shoulder often tight from mouse use", th: "ยืดไหล่ด้านหลังที่มักตึงจากการใช้เมาส์" },
         illustration: Illustrations.cross_body_stretch,
         steps: [
-            { text: "Bring your right arm across your chest at shoulder height" },
-            { text: "Use your left hand to gently press the elbow toward your chest" },
-            { text: "Hold 30 seconds — keep your shoulder down, not raised" },
-            { text: "Switch sides and repeat" },
+            { en: "Bring your right arm across your chest at shoulder height", th: "ยกแขนขวาพาดผ่านหน้าอกที่ระดับไหล่" },
+            { en: "Use your left hand to gently press the elbow toward your chest", th: "ใช้มือซ้ายค่อยๆ ดันข้อศอกเข้าหาหน้าอก" },
+            { en: "Hold 30 seconds — keep your shoulder down, not raised", th: "ค้างไว้ 30 วินาที กดไหล่ลง อย่ายกไหล่" },
+            { en: "Switch sides and repeat", th: "สลับข้างแล้วทำซ้ำ" },
         ],
     },
     {
-        id: "doorway_stretch", title: "Doorway Chest Opener", target: "Pectoralis Major & Anterior Deltoid", duration: 30,
-        reps: "3 × 30s", difficulty: "Moderate", category: "shoulders",
-        benefit: "Opens the chest after hours of hunching over a keyboard",
+        id: "doorway_stretch", duration: 30, difficulty: "Moderate", category: "shoulders",
+        title: { en: "Doorway Chest Opener", th: "ยืดอกที่กรอบประตู" },
+        target: { en: "Pectoralis Major & Anterior Deltoid", th: "กล้ามอกและไหล่ด้านหน้า" },
+        reps: { en: "3 × 30s", th: "3 ครั้ง ครั้งละ 30 วินาที" },
+        benefit: { en: "Opens the chest after hours of hunching over a keyboard", th: "เปิดหน้าอกหลังจากห่อไหล่พิมพ์งานมาหลายชั่วโมง" },
         illustration: Illustrations.doorway_stretch,
         steps: [
-            { text: "Stand in a doorway with elbows at 90° and forearms on the frame" },
-            { text: "Step forward with one foot through the doorway" },
-            { text: "Lean forward gently until you feel the chest stretch" },
-            { text: "Hold 30 seconds — breathe out and deepen the stretch" },
-            { text: "Can be done at the corner of any wall" },
+            { en: "Stand in a doorway with elbows at 90° and forearms on the frame", th: "ยืนที่ประตู งอศอก 90° วางแขนท่อนล่างแนบกรอบประตู" },
+            { en: "Step forward with one foot through the doorway", th: "ก้าวเท้าข้างหนึ่งผ่านประตูไปข้างหน้า" },
+            { en: "Lean forward gently until you feel the chest stretch", th: "ค่อยๆ เอนตัวไปข้างหน้าจนรู้สึกตึงที่หน้าอก" },
+            { en: "Hold 30 seconds — breathe out and deepen the stretch", th: "ค้างไว้ 30 วินาที หายใจออกแล้วยืดให้ลึกขึ้น" },
+            { en: "Can be done at the corner of any wall", th: "ทำที่มุมผนังก็ได้" },
         ],
     },
     {
-        id: "upper_back_stretch", title: "Upper Back Stretch", target: "Thoracic Spine & Rhomboids", duration: 30,
-        reps: "3 × 30s", difficulty: "Easy", category: "upper-back",
-        benefit: "Reverses thoracic flexion from prolonged desk work",
+        id: "upper_back_stretch", duration: 30, difficulty: "Easy", category: "upper-back",
+        title: { en: "Upper Back Stretch", th: "ยืดหลังส่วนบน" },
+        target: { en: "Thoracic Spine & Rhomboids", th: "หลังส่วนบนและกล้ามเนื้อระหว่างสะบัก" },
+        reps: { en: "3 × 30s", th: "3 ครั้ง ครั้งละ 30 วินาที" },
+        benefit: { en: "Reverses thoracic flexion from prolonged desk work", th: "แก้หลังส่วนบนที่งอจากการนั่งทำงานนานๆ" },
         illustration: Illustrations.upper_back_stretch,
         steps: [
-            { text: "Interlace your fingers in front of your chest" },
-            { text: "Turn palms away from you and push arms forward" },
-            { text: "Drop your head slightly and round your upper back" },
-            { text: "Hold 30 seconds — feel the stretch between your shoulder blades" },
+            { en: "Interlace your fingers in front of your chest", th: "ประสานนิ้วมือไว้ด้านหน้าอก" },
+            { en: "Turn palms away from you and push arms forward", th: "หันฝ่ามือออก แล้วดันแขนไปข้างหน้า" },
+            { en: "Drop your head slightly and round your upper back", th: "ก้มศีรษะเล็กน้อย และโค้งหลังส่วนบน" },
+            { en: "Hold 30 seconds — feel the stretch between your shoulder blades", th: "ค้างไว้ 30 วินาที จะรู้สึกตึงระหว่างสะบัก" },
         ],
     },
     {
-        id: "thoracic_extension", title: "Chair Thoracic Extension", target: "Thoracic Extensors", duration: 20,
-        reps: "5 slow extensions", difficulty: "Moderate", category: "upper-back",
-        benefit: "Counteracts thoracic kyphosis from hours of forward bending",
+        id: "thoracic_extension", duration: 20, difficulty: "Moderate", category: "upper-back",
+        title: { en: "Chair Thoracic Extension", th: "แอ่นหลังส่วนบนกับเก้าอี้" },
+        target: { en: "Thoracic Extensors", th: "กล้ามเนื้อเหยียดหลังส่วนบน" },
+        reps: { en: "5 slow extensions", th: "แอ่นช้าๆ 5 ครั้ง" },
+        benefit: { en: "Counteracts thoracic kyphosis from hours of forward bending", th: "แก้หลังค่อมที่เกิดจากการก้มตัวไปข้างหน้าหลายชั่วโมง" },
         illustration: Illustrations.thoracic_extension,
         steps: [
-            { text: "Sit near the edge of your chair, back straight" },
-            { text: "Clasp hands behind your head, elbows wide" },
-            { text: "Gently arch backward over the top edge of the chair back" },
-            { text: "Look up toward the ceiling — hold 5 seconds" },
-            { text: "Return to upright and repeat 5 times" },
+            { en: "Sit near the edge of your chair, back straight", th: "นั่งค่อนไปทางขอบเก้าอี้ หลังตรง" },
+            { en: "Clasp hands behind your head, elbows wide", th: "ประสานมือไว้หลังศีรษะ กางศอกออก" },
+            { en: "Gently arch backward over the top edge of the chair back", th: "ค่อยๆ แอ่นหลังไปข้างหลังเหนือขอบพนักพิง" },
+            { en: "Look up toward the ceiling — hold 5 seconds", th: "มองขึ้นเพดาน ค้างไว้ 5 วินาที" },
+            { en: "Return to upright and repeat 5 times", th: "กลับสู่ท่าตรง แล้วทำซ้ำ 5 ครั้ง" },
         ],
     },
     {
-        id: "cat_cow", title: "Seated Cat-Cow", target: "Full Spinal Mobility", duration: 30,
-        reps: "10 slow breath cycles", difficulty: "Easy", category: "upper-back",
-        benefit: "Mobilises all spinal segments and relieves compression from sitting",
+        id: "cat_cow", duration: 30, difficulty: "Easy", category: "upper-back",
+        title: { en: "Seated Cat-Cow", th: "ท่าแมว-วัวแบบนั่ง" },
+        target: { en: "Full Spinal Mobility", th: "การเคลื่อนไหวของกระดูกสันหลังทั้งแนว" },
+        reps: { en: "10 slow breath cycles", th: "หายใจช้าๆ 10 รอบ" },
+        benefit: { en: "Mobilises all spinal segments and relieves compression from sitting", th: "ขยับกระดูกสันหลังทุกข้อ และลดแรงกดจากการนั่ง" },
         illustration: Illustrations.cat_cow,
         steps: [
-            { text: "Sit at the edge of your chair, feet flat on the floor" },
-            { text: "Place hands on knees" },
-            { text: "Inhale: arch your back, lift chest, look up (Cow)" },
-            { text: "Exhale: round your back, drop chin to chest (Cat)" },
-            { text: "Flow through 10 slow breath cycles" },
+            { en: "Sit at the edge of your chair, feet flat on the floor", th: "นั่งที่ขอบเก้าอี้ วางเท้าราบกับพื้น" },
+            { en: "Place hands on knees", th: "วางมือบนเข่า" },
+            { en: "Inhale: arch your back, lift chest, look up (Cow)", th: "หายใจเข้า: แอ่นหลัง ยกอก มองขึ้น (ท่าวัว)" },
+            { en: "Exhale: round your back, drop chin to chest (Cat)", th: "หายใจออก: โค้งหลัง ก้มคางลงหาอก (ท่าแมว)" },
+            { en: "Flow through 10 slow breath cycles", th: "ทำต่อเนื่องช้าๆ 10 รอบลมหายใจ" },
         ],
     },
 ];
 
-const CATEGORY_LABEL: Record<Exercise["category"], string> = {
-    neck: "Neck", shoulders: "Shoulders", "upper-back": "Upper back",
+const CATEGORY_LABEL: Record<Exercise["category"], Text> = {
+    neck: { en: "Neck", th: "คอ" }, shoulders: { en: "Shoulders", th: "ไหล่" }, "upper-back": { en: "Upper back", th: "หลังส่วนบน" },
+};
+const DIFFICULTY_LABEL: Record<Exercise["difficulty"], Text> = {
+    Easy: { en: "Easy", th: "ง่าย" }, Moderate: { en: "Moderate", th: "ปานกลาง" },
 };
 const CATEGORY_COLOR: Record<Exercise["category"], string> = {
     neck: TONE.info, shoulders: TONE.away, "upper-back": TONE.good,
@@ -272,6 +293,7 @@ const DIFFICULTY_COLOR = { Easy: TONE.good, Moderate: TONE.warn };
 
 // ─── Timer Component ──────────────────────────────────────────────────────────
 function ExerciseTimer({ duration, onComplete }: { duration: number; onComplete: () => void }) {
+    const { t } = useI18n();
     const [remaining, setRemaining] = useState(duration);
     const [running, setRunning] = useState(false);
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -306,22 +328,22 @@ function ExerciseTimer({ duration, onComplete }: { duration: number; onComplete:
 
     return (
         <div className="flex items-center gap-4">
-            <div className="relative h-16 w-16 shrink-0" role="timer" aria-live="off" aria-label={`${remaining} seconds remaining`}>
+            <div className="relative h-16 w-16 shrink-0" role="timer" aria-live="off" aria-label={t(`${remaining} seconds remaining`, `เหลือ ${remaining} วินาที`)}>
                 <svg viewBox="0 0 72 72" className="h-16 w-16 -rotate-90" aria-hidden="true">
                     <circle cx="36" cy="36" r={r} fill="none" stroke={TONE.grid} strokeWidth="5" />
                     <circle cx="36" cy="36" r={r} fill="none" stroke={remaining === 0 ? TONE.good : TONE.accent} strokeWidth="5"
                         strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={stroke}
                         style={{ transition: "stroke-dashoffset 0.9s linear" }} />
                 </svg>
-                <span className="absolute inset-0 grid place-items-center font-mono text-sm font-semibold text-fg tabular-nums">{remaining}s</span>
+                <span className="absolute inset-0 grid place-items-center font-mono text-sm font-semibold text-fg tabular-nums">{remaining}{t("s", " วิ")}</span>
             </div>
             <div className="flex gap-2">
                 <Button size="sm" onClick={start} disabled={running || remaining === 0}>
                     {remaining === 0 ? <IconCheck className="h-3.5 w-3.5" /> : <IconPlay className="h-3.5 w-3.5" />}
-                    {remaining === 0 ? "Done" : running ? "Running" : "Start"}
+                    {remaining === 0 ? t("Done", "เสร็จแล้ว") : running ? t("Running", "กำลังจับเวลา") : t("Start", "เริ่ม")}
                 </Button>
-                <Button size="sm" variant="secondary" onClick={reset} aria-label="Reset timer">
-                    <IconRotate className="h-3.5 w-3.5" />Reset
+                <Button size="sm" variant="secondary" onClick={reset} aria-label={t("Reset timer", "รีเซ็ตเวลา")}>
+                    <IconRotate className="h-3.5 w-3.5" />{t("Reset", "รีเซ็ต")}
                 </Button>
             </div>
         </div>
@@ -330,6 +352,7 @@ function ExerciseTimer({ duration, onComplete }: { duration: number; onComplete:
 
 // ─── Exercise Card ────────────────────────────────────────────────────────────
 function ExerciseCard({ ex }: { ex: Exercise }) {
+    const { t, pick } = useI18n();
     const [expanded, setExpanded] = useState(false);
     const [done, setDone] = useState(false);
     const color = CATEGORY_COLOR[ex.category];
@@ -343,23 +366,23 @@ function ExerciseCard({ ex }: { ex: Exercise }) {
                 </div>
                 <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-sm font-semibold leading-tight text-fg">{ex.title}</h3>
+                        <h3 className="text-sm font-semibold leading-tight text-fg">{pick(ex.title)}</h3>
                         {done
-                            ? <Badge color={TONE.good}><IconCheck className="h-3 w-3" />Done</Badge>
-                            : <Badge color={DIFFICULTY_COLOR[ex.difficulty]}>{ex.difficulty}</Badge>}
+                            ? <Badge color={TONE.good}><IconCheck className="h-3 w-3" />{t("Done", "เสร็จแล้ว")}</Badge>
+                            : <Badge color={DIFFICULTY_COLOR[ex.difficulty]}>{pick(DIFFICULTY_LABEL[ex.difficulty])}</Badge>}
                     </div>
-                    <p className="mt-1 text-xs font-medium" style={{ color }}>{ex.target}</p>
-                    <p className="mt-1.5 text-xs leading-relaxed text-muted">{ex.benefit}</p>
+                    <p className="mt-1 text-xs font-medium" style={{ color }}>{pick(ex.target)}</p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-muted">{pick(ex.benefit)}</p>
                     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtle">
-                        <span className="flex items-center gap-1.5"><IconClock className="h-3.5 w-3.5" /><span className="font-mono tabular-nums">{ex.duration}s</span></span>
-                        {ex.reps && <span>{ex.reps}</span>}
+                        <span className="flex items-center gap-1.5"><IconClock className="h-3.5 w-3.5" /><span className="font-mono tabular-nums">{ex.duration}{t("s", " วินาที")}</span></span>
+                        {ex.reps && <span>{pick(ex.reps)}</span>}
                     </div>
                 </div>
             </div>
 
             <button type="button" onClick={() => setExpanded(e => !e)} aria-expanded={expanded} aria-controls={panelId}
                 className="mt-auto flex w-full cursor-pointer items-center justify-between border-t border-line px-5 py-3 text-left text-xs font-medium text-muted transition-colors hover:bg-surface-2/50 hover:text-fg">
-                {expanded ? "Hide instructions" : "Instructions & timer"}
+                {expanded ? t("Hide instructions", "ซ่อนวิธีทำ") : t("Instructions & timer", "วิธีทำและตัวจับเวลา")}
                 <IconChevronDown className={cx("h-4 w-4 transition-transform duration-200", expanded && "rotate-180")} />
             </button>
 
@@ -370,7 +393,7 @@ function ExerciseCard({ ex }: { ex: Exercise }) {
                             <li key={i} className="flex items-start gap-3">
                                 <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full font-mono text-[11px] font-semibold"
                                     style={{ background: alpha(color, 12), color }}>{i + 1}</span>
-                                <p className="text-sm leading-relaxed text-muted">{s.text}</p>
+                                <p className="text-sm leading-relaxed text-muted">{pick(s)}</p>
                             </li>
                         ))}
                     </ol>
@@ -379,7 +402,7 @@ function ExerciseCard({ ex }: { ex: Exercise }) {
                         <Button size="sm" variant={done ? "secondary" : "ghost"} onClick={() => setDone(d => !d)} aria-pressed={done}
                             className={done ? "text-good" : undefined}>
                             <IconCheck className="h-3.5 w-3.5" />
-                            {done ? "Completed" : "Mark done"}
+                            {done ? t("Completed", "ทำแล้ว") : t("Mark done", "ทำเครื่องหมายว่าทำแล้ว")}
                         </Button>
                     </div>
                 </div>
@@ -392,6 +415,7 @@ function ExerciseCard({ ex }: { ex: Exercise }) {
 type Filter = "all" | Exercise["category"];
 
 export default function ExercisesPage() {
+    const { t, pick } = useI18n();
     const [currentState, setCurrentState] = useState<string | null>(null);
     const [filter, setFilter] = useState<Filter>("all");
 
@@ -409,32 +433,35 @@ export default function ExercisesPage() {
     const count = (c: Exercise["category"]) => EXERCISES.filter(e => e.category === c).length;
 
     const options: { value: Filter; label: React.ReactNode }[] = [
-        { value: "all", label: <>All <span className="font-mono text-xs text-subtle">{EXERCISES.length}</span></> },
+        { value: "all", label: <>{t("All", "ทั้งหมด")} <span className="font-mono text-xs text-subtle">{EXERCISES.length}</span></> },
         ...(["neck", "shoulders", "upper-back"] as const).map(c => ({
             value: c as Filter,
-            label: <>{CATEGORY_LABEL[c]} <span className="font-mono text-xs text-subtle">{count(c)}</span></>,
+            label: <>{pick(CATEGORY_LABEL[c])} <span className="font-mono text-xs text-subtle">{count(c)}</span></>,
         })),
     ];
 
     return (
         <>
             <PageHeader
-                title="Exercises"
-                description="Guided stretches for the neck, shoulders and upper back — the areas office syndrome hits first."
-                actions={<Segmented label="Body area" value={filter} onChange={setFilter} options={options} />}
+                title={t("Exercises", "ท่ายืดเหยียด")}
+                description={t("Guided stretches for the neck, shoulders and upper back, the areas office syndrome hits first.",
+                    "ท่ายืดสำหรับคอ ไหล่ และหลังส่วนบน ซึ่งเป็นจุดที่ออฟฟิศซินโดรมมักเกิดก่อน")}
+                actions={<Segmented label={t("Body area", "ส่วนของร่างกาย")} value={filter} onChange={setFilter} options={options} />}
             />
 
             {isCritical && (
                 <Banner color={TONE.crit} icon={<IconAlert className="h-5 w-5" />}
-                    title={`Prolonged ${currentState?.toLowerCase()} posture detected`}>
-                    Take a 2–3 minute break. A quick routine:{" "}
+                    title={currentState === "CRITICAL"
+                        ? t("Poor posture for too long", "นั่งผิดท่านานเกินไป")
+                        : t("Poor posture for a while", "นั่งผิดท่ามาสักพักแล้ว")}>
+                    {t("Take a 2–3 minute break. A quick routine:", "พักสัก 2–3 นาที ลองท่าสั้นๆ เหล่านี้:")}{" "}
                     <span className="mt-2 flex flex-wrap gap-2">
                         {["chin_tuck", "neck_tilt", "shoulder_roll", "upper_back_stretch"].map(id => {
                             const ex = EXERCISES.find(e => e.id === id)!;
                             return (
                                 <button key={id} type="button" onClick={() => setFilter(ex.category)}
                                     className="cursor-pointer rounded-full border border-line-strong bg-surface-2 px-3 py-1 text-xs font-medium text-fg transition-colors hover:border-accent/50">
-                                    {ex.title}
+                                    {pick(ex.title)}
                                 </button>
                             );
                         })}

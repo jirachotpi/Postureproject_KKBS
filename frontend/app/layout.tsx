@@ -3,7 +3,7 @@ import { IBM_Plex_Mono, IBM_Plex_Sans_Thai } from "next/font/google";
 import "./globals.css";
 import Navbar from "./components/Navbar";
 import PostureAlerts from "./components/PostureAlerts";
-import { APP_TITLE } from "./lib/alerts";
+import { APP_TITLE } from "./lib/app";
 
 // Plex Sans Thai covers both the English UI and the Thai helper text
 const plexThai = IBM_Plex_Sans_Thai({
@@ -34,7 +34,7 @@ export default function RootLayout({
 }>) {
   return (
     // suppressHydrationWarning: the inline script below may add .dark before React hydrates
-    <html lang="en" className={`${plexThai.variable} ${plexMono.variable}`} suppressHydrationWarning>
+    <html lang="th" className={`${plexThai.variable} ${plexMono.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
@@ -43,7 +43,7 @@ export default function RootLayout({
           href="#content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-fg focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-bg"
         >
-          Skip to content
+          Skip to content / ข้ามไปที่เนื้อหา
         </a>
         <Navbar />
         <PostureAlerts />

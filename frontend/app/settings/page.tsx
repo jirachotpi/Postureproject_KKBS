@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 
 import { API_BASE, API_LABEL, getJson, isStatus } from "../lib/api";
 import { notificationsSupported, playAlertSound, showAlertNotification } from "../lib/alerts";
+import { useI18n, type Text } from "../lib/i18n";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "../lib/preferences";
 import { Badge, Banner, Button, Card, CardHeader, PageHeader, ProgressBar, Spinner, TONE, cx } from "../components/ui";
 import { IconAlert, IconBell, IconCamera, IconCheck, IconInfo, IconSave, IconSliders, IconTarget, IconVolume } from "../components/icons";
@@ -100,16 +101,18 @@ function SettingRow({ icon, title, sub, control }: { icon: React.ReactNode; titl
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function SettingsPage() {
+    const { t, pick } = useI18n();
     const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
     const [calibStatus, setCalibStatus] = useState<{ is_calibrated: boolean } | null>(null);
     const [calibrating, setCalibrating] = useState(false);
     const [calibProgress, setCalibProgress] = useState(0);
     const [notifyPerm, setNotifyPerm] = useState<NotificationPermission | "unsupported">("default");
-    const [testMsg, setTestMsg] = useState<string | null>(null);
+    // Messages are kept in both languages so they follow a language switch
+    const [testMsg, setTestMsg] = useState<Text[] | null>(null);
     // "saved": stored locally and accepted by the backend; "local": the backend could not be reached
     const [saveResult, setSaveResult] = useState<"saved" | "local" | null>(null);
     const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
-    const [cameraMsg, setCameraMsg] = useState<{ ok: boolean; text: string } | null>(null);
+    const [cameraMsg, setCameraMsg] = useState<{ ok: boolean; text: Text } | null>(null);
     const [cameraInput, setCameraInput] = useState("0");
 
     useEffect(() => {
@@ -194,10 +197,14 @@ export default function SettingsPage() {
 
     // Plays the alert as it would arrive, using the options on screen (saved or not)
     const handleTestAlert = () => {
-        const parts: string[] = [];
-        if (settings.soundAlert) parts.push(playAlertSound("BAD") ? "Sound played." : "The browser blocked the sound.");
-        if (settings.browserNotify) parts.push(showAlertNotification("BAD") ? "Notification sent." : "The notification could not be shown.");
-        setTestMsg(parts.length ? parts.join(" ") : "Sound and notifications are both off.");
+        const parts: Text[] = [];
+        if (settings.soundAlert) parts.push(playAlertSound("BAD")
+            ? { en: "Sound played.", th: "เล่นเสียงแล้ว" }
+            : { en: "The browser blocked the sound.", th: "เบราว์เซอร์บล็อกเสียง" });
+        if (settings.browserNotify) parts.push(showAlertNotification("BAD")
+            ? { en: "Notification sent.", th: "ส่งการแจ้งเตือนแล้ว" }
+            : { en: "The notification could not be shown.", th: "แสดงการแจ้งเตือนไม่ได้" });
+        setTestMsg(parts.length ? parts : [{ en: "Sound and notifications are both off.", th: "ปิดทั้งเสียงและการแจ้งเตือนอยู่" }]);
     };
 
     const handleCalibrate = async () => {
@@ -231,134 +238,145 @@ export default function SettingsPage() {
             if (res.ok) {
                 update("cameraSource", isIndex ? input : "custom");
                 update("cameraCustomUrl", isIndex ? "" : input);
-                setCameraMsg({ ok: true, text: "Camera switched. The feed reconnects in a few seconds." });
+                setCameraMsg({ ok: true, text: { en: "Camera switched. The feed reconnects in a few seconds.", th: "เปลี่ยนกล้องแล้ว ภาพจะกลับมาในไม่กี่วินาที" } });
             } else {
                 setCameraMsg({ ok: false, text: res.status === 422
-                    ? "Use a camera index (0–99) or an http://, https:// or rtsp:// stream URL."
-                    : `The backend rejected this source (HTTP ${res.status}).` });
+                    ? { en: "Use a camera index (0–99) or an http://, https:// or rtsp:// stream URL.",
+                        th: "ใช้เลขกล้อง (0–99) หรือ URL ที่ขึ้นต้นด้วย http://, https:// หรือ rtsp://" }
+                    : { en: `The backend rejected this source (HTTP ${res.status}).`, th: `backend ไม่รับแหล่งกล้องนี้ (HTTP ${res.status})` } });
             }
         } catch {
-            setCameraMsg({ ok: false, text: "Backend offline: the camera was not changed." });
+            setCameraMsg({ ok: false, text: { en: "Backend offline: the camera was not changed.", th: "backend ไม่ทำงาน จึงยังไม่ได้เปลี่ยนกล้อง" } });
         }
     };
 
     const notifyStatus = notifyPerm === "granted"
-        ? { color: TONE.good, text: "Permission granted" }
+        ? { color: TONE.good, text: t("Permission granted", "อนุญาตแล้ว") }
         : notifyPerm === "denied"
-            ? { color: TONE.crit, text: "Blocked in browser" }
+            ? { color: TONE.crit, text: t("Blocked in browser", "ถูกบล็อกในเบราว์เซอร์") }
             : notifyPerm === "unsupported"
-                ? { color: TONE.idle, text: "Needs http://localhost or https" }
-                : { color: TONE.idle, text: "Permission required" };
+                ? { color: TONE.idle, text: t("Needs http://localhost or https", "ต้องเปิดผ่าน http://localhost หรือ https") }
+                : { color: TONE.idle, text: t("Permission required", "ยังไม่ได้อนุญาต") };
 
     return (
         <>
             <PageHeader
-                title="Settings"
-                description="ปรับแต่งระบบให้เข้ากับร่างกายและสภาพแวดล้อมของคุณ — detection thresholds, alerts, camera and calibration."
+                title={t("Settings", "ตั้งค่า")}
+                description={t("Fit the system to your body and desk: detection thresholds, alerts, camera and calibration.",
+                    "ปรับระบบให้เข้ากับร่างกายและโต๊ะทำงานของคุณ ทั้งเกณฑ์การตรวจจับ การแจ้งเตือน กล้อง และการปรับเทียบ")}
                 actions={
                     <Button onClick={handleSave}
                         style={saveResult ? { background: saveResult === "saved" ? TONE.good : TONE.warn } : undefined}>
                         {saveResult === "saved" ? <IconCheck /> : saveResult === "local" ? <IconAlert /> : <IconSave />}
                         <span aria-live="polite">
-                            {saveResult === "saved" ? "Saved" : saveResult === "local" ? "Saved on this device only" : "Save settings"}
+                            {saveResult === "saved" ? t("Saved", "บันทึกแล้ว")
+                                : saveResult === "local" ? t("Saved on this device only", "บันทึกไว้ในเครื่องนี้เท่านั้น")
+                                : t("Save settings", "บันทึกการตั้งค่า")}
                         </span>
                     </Button>
                 }
             />
 
             {backendOnline === false && (
-                <Banner color={TONE.warn} icon={<IconAlert className="h-5 w-5" />} title="Backend offline">
-                    Showing the values saved on this device. Thresholds, camera and calibration need the backend
-                    at <code className="font-mono">{API_LABEL}</code>; start it and reload this page.
+                <Banner color={TONE.warn} icon={<IconAlert className="h-5 w-5" />} title={t("Backend offline", "backend ไม่ทำงาน")}>
+                    {t("Showing the values saved on this device. Thresholds, camera and calibration need the backend at",
+                        "กำลังแสดงค่าที่บันทึกไว้ในเครื่องนี้ เกณฑ์ กล้อง และการปรับเทียบต้องใช้ backend ที่")}{" "}
+                    <code className="font-mono">{API_LABEL}</code>{" "}
+                    {t("Start it and reload this page.", "เปิด backend แล้วโหลดหน้านี้ใหม่")}
                 </Banner>
             )}
 
             <div className="grid gap-5 lg:grid-cols-2">
                 {/* ── Posture sensitivity ── */}
                 <Card className="p-5">
-                    <CardHeader icon={<IconSliders />} title="Posture sensitivity" description="ปรับค่า threshold สำหรับการตรวจจับท่านั่งที่ผิด" />
+                    <CardHeader icon={<IconSliders />} title={t("Posture sensitivity", "ความไวในการตรวจจับ")}
+                        description={t("When the monitor starts counting poor posture", "กำหนดว่าเมื่อไรจะเริ่มนับว่านั่งผิดท่า")} />
                     <div className="mt-5 divide-y divide-line">
-                        <Slider id="slump" label="Slump angle threshold" value={settings.slumpThreshold}
+                        <Slider id="slump" label={t("Slump angle threshold", "เกณฑ์มุมหลังค่อม")} value={settings.slumpThreshold}
                             min={5} max={30} step={1} unit="°" onChange={v => update("slumpThreshold", v)} />
-                        <Slider id="fhp" label="Forward head posture ratio" value={settings.fhpThreshold}
+                        <Slider id="fhp" label={t("Forward head posture ratio", "เกณฑ์อัตราส่วนคอยื่น")} value={settings.fhpThreshold}
                             min={0.05} max={0.50} step={0.01} unit="" format={v => v.toFixed(2)}
                             onChange={v => update("fhpThreshold", v)} />
                     </div>
                     <div className="mt-4">
                         <Hint>
-                            Warn when slump &gt; <span className="font-mono text-fg">{settings.slumpThreshold}°</span> or
-                            FHP ratio &gt; <span className="font-mono text-fg">{settings.fhpThreshold.toFixed(2)}</span>.
-                            Lower values mean more sensitive detection. A calibration overrides these with values fitted to you.
+                            {t("Warn when slump >", "เตือนเมื่อหลังค่อมเกิน")} <span className="font-mono text-fg">{settings.slumpThreshold}°</span>{" "}
+                            {t("or FHP ratio >", "หรือคอยื่นเกิน")} <span className="font-mono text-fg">{settings.fhpThreshold.toFixed(2)}</span>.{" "}
+                            {t("Lower values mean more sensitive detection. A calibration overrides these with values fitted to you.",
+                                "ค่ายิ่งต่ำ ระบบยิ่งไว เมื่อปรับเทียบแล้ว ระบบจะใช้ค่าที่ตั้งให้เข้ากับร่างกายของคุณแทน")}
                         </Hint>
                     </div>
                 </Card>
 
                 {/* ── Notifications ── */}
                 <Card className="p-5">
-                    <CardHeader icon={<IconBell />} title="Notifications" description="ตั้งค่าการแจ้งเตือนเมื่อนั่งผิดท่า" />
+                    <CardHeader icon={<IconBell />} title={t("Notifications", "การแจ้งเตือน")}
+                        description={t("How you hear about poor posture", "วิธีบอกให้รู้เมื่อนั่งผิดท่า")} />
                     <div className="mt-5 divide-y divide-line">
-                        <SettingRow icon={<IconBell />} title="Browser notifications"
+                        <SettingRow icon={<IconBell />} title={t("Desktop notifications", "แจ้งเตือนบนเดสก์ท็อป")}
                             sub={<span style={{ color: notifyStatus.color }}>{notifyStatus.text}</span>}
                             control={notifyPerm === "granted"
-                                ? <Toggle checked={settings.browserNotify} onChange={v => update("browserNotify", v)} label="Browser notifications" />
-                                : <Button size="sm" variant="secondary" onClick={handleRequestNotify} disabled={notifyPerm === "denied" || notifyPerm === "unsupported"}>Enable</Button>} />
-                        <SettingRow icon={<IconVolume />} title="Sound alert"
-                            sub="เสียงเตือนเมื่อเข้าสู่สถานะ BAD หรือ CRITICAL"
-                            control={<Toggle checked={settings.soundAlert} onChange={v => update("soundAlert", v)} label="Sound alert" />} />
+                                ? <Toggle checked={settings.browserNotify} onChange={v => update("browserNotify", v)} label={t("Desktop notifications", "แจ้งเตือนบนเดสก์ท็อป")} />
+                                : <Button size="sm" variant="secondary" onClick={handleRequestNotify} disabled={notifyPerm === "denied" || notifyPerm === "unsupported"}>{t("Enable", "อนุญาต")}</Button>} />
+                        <SettingRow icon={<IconVolume />} title={t("Sound alert", "เสียงเตือน")}
+                            sub={t("Beeps when posture reaches Bad or Critical", "ส่งเสียงเมื่อถึงระดับผิดท่าหรือผิดท่ามาก")}
+                            control={<Toggle checked={settings.soundAlert} onChange={v => update("soundAlert", v)} label={t("Sound alert", "เสียงเตือน")} />} />
                         <div className="pt-4">
-                            <p className="mb-3 text-sm font-medium text-fg">Alert repeat interval</p>
-                            <OptionGrid label="Alert repeat interval" options={[5, 10, 15, 30] as const}
+                            <p className="mb-3 text-sm font-medium text-fg">{t("Alert repeat interval", "เตือนซ้ำทุก")}</p>
+                            <OptionGrid label={t("Alert repeat interval", "เตือนซ้ำทุก")} options={[5, 10, 15, 30] as const}
                                 value={settings.alertIntervalMin as 5 | 10 | 15 | 30}
-                                onChange={m => update("alertIntervalMin", m)} render={m => `${m} min`} />
-                            <p className="mt-3 text-xs text-subtle">Re-alert every {settings.alertIntervalMin} minutes while bad posture persists.</p>
+                                onChange={m => update("alertIntervalMin", m)} render={m => t(`${m} min`, `${m} นาที`)} />
+                            <p className="mt-3 text-xs text-subtle">
+                                {t(`Re-alert every ${settings.alertIntervalMin} minutes while bad posture persists.`,
+                                    `เตือนซ้ำทุก ${settings.alertIntervalMin} นาที ตราบที่ยังนั่งผิดท่าอยู่`)}
+                            </p>
                         </div>
                     </div>
                     <div className="mt-4 space-y-3">
                         <div className="flex flex-wrap items-center gap-3">
                             <Button size="sm" variant="secondary" onClick={handleTestAlert}>
-                                <IconVolume /> Test alert
+                                <IconVolume /> {t("Test alert", "ทดสอบการแจ้งเตือน")}
                             </Button>
-                            {testMsg && <p className="text-xs text-muted" role="status">{testMsg}</p>}
+                            {testMsg && <p className="text-xs text-muted" role="status">{testMsg.map(pick).join(" ")}</p>}
                         </div>
                         <Hint>
-                            Alerts come when posture reaches Bad, again at Critical, then at this interval.
-                            They work while a NangTrong tab is open, even in the background (a background tab may check
-                            only once a minute). Browsers allow sound only after you click on the page once.
-                            Press Save to keep changes.
+                            {t("Alerts come when posture reaches Bad, again at Critical, then at this interval. They work while a NangTrong tab is open, even in the background (a background tab may check only once a minute). Browsers allow sound only after you click on the page once. Press Save to keep changes.",
+                                "ระบบจะเตือนเมื่อถึงระดับผิดท่า เตือนอีกครั้งเมื่อถึงผิดท่ามาก แล้วเตือนซ้ำตามช่วงเวลานี้ ทำงานตราบที่เปิดแท็บ NangTrong ไว้ แม้อยู่เบื้องหลัง (แท็บเบื้องหลังอาจตรวจแค่นาทีละครั้ง) เบราว์เซอร์จะเล่นเสียงได้หลังจากคลิกบนหน้าเว็บอย่างน้อยหนึ่งครั้ง กดบันทึกเพื่อเก็บการเปลี่ยนแปลง")}
                         </Hint>
                     </div>
                 </Card>
 
                 {/* ── Camera source ── */}
                 <Card className="p-5">
-                    <CardHeader icon={<IconCamera />} title="Camera source" description="เลือกกล้องหรือใส่ URL สำหรับ IP Camera / DroidCam" />
+                    <CardHeader icon={<IconCamera />} title={t("Camera source", "แหล่งกล้อง")}
+                        description={t("Pick a camera, or enter an IP camera / DroidCam URL", "เลือกกล้อง หรือใส่ URL ของ IP camera / DroidCam")} />
                     <div className="mt-5 space-y-5">
                         <div>
-                            <p className="mb-2.5 text-xs font-medium text-muted">Local camera index</p>
-                            <OptionGrid label="Local camera index" options={["0", "1", "2", "3"] as const}
+                            <p className="mb-2.5 text-xs font-medium text-muted">{t("Camera on this computer", "กล้องในเครื่องนี้")}</p>
+                            <OptionGrid label={t("Camera on this computer", "กล้องในเครื่องนี้")} options={["0", "1", "2", "3"] as const}
                                 value={cameraInput as "0" | "1" | "2" | "3"} onChange={setCameraInput} render={i => i} />
                         </div>
                         <div>
-                            <label htmlFor="camera-url" className="mb-2.5 block text-xs font-medium text-muted">Or an IP camera / DroidCam URL</label>
+                            <label htmlFor="camera-url" className="mb-2.5 block text-xs font-medium text-muted">{t("Or an IP camera / DroidCam URL", "หรือ URL ของ IP camera / DroidCam")}</label>
                             <div className="flex gap-2">
                                 <input id="camera-url" type="text" value={cameraInput} onChange={e => setCameraInput(e.target.value)}
                                     placeholder="http://192.168.x.x:4747/video" spellCheck={false}
                                     className="h-10 min-w-0 flex-1 rounded-lg border border-line-strong bg-surface-2 px-3 font-mono text-sm text-fg transition-colors placeholder:text-subtle focus:border-accent/70" />
-                                <Button onClick={handleCameraApply} disabled={!cameraInput.trim()}>Apply</Button>
+                                <Button onClick={handleCameraApply} disabled={!cameraInput.trim()}>{t("Apply", "ใช้กล้องนี้")}</Button>
                             </div>
                             {cameraMsg && (
                                 <p className="mt-2 flex items-center gap-1.5 text-xs" role="status"
                                     style={{ color: cameraMsg.ok ? TONE.good : TONE.warn }}>
                                     {cameraMsg.ok ? <IconCheck className="h-3.5 w-3.5" /> : <IconAlert className="h-3.5 w-3.5" />}
-                                    {cameraMsg.text}
+                                    {pick(cameraMsg.text)}
                                 </p>
                             )}
                         </div>
                         <div className="flex items-center gap-2.5 rounded-lg border border-line bg-bg/40 px-3.5 py-3 text-xs">
                             <span className="h-2 w-2 shrink-0 rounded-full bg-info" aria-hidden="true" />
-                            <span className="text-muted">Active:</span>
+                            <span className="text-muted">{t("Active:", "ใช้อยู่:")}</span>
                             <span className="truncate font-mono text-fg">
-                                {settings.cameraSource === "custom" ? settings.cameraCustomUrl || "—" : `camera index ${settings.cameraSource}`}
+                                {settings.cameraSource === "custom" ? settings.cameraCustomUrl || "—" : t(`camera ${settings.cameraSource}`, `กล้องตัวที่ ${settings.cameraSource}`)}
                             </span>
                         </div>
                     </div>
@@ -366,37 +384,38 @@ export default function SettingsPage() {
 
                 {/* ── Calibration ── */}
                 <Card className="p-5">
-                    <CardHeader icon={<IconTarget />} title="Calibration" description="จัดการค่ามาตรฐานร่างกายที่บันทึกไว้"
+                    <CardHeader icon={<IconTarget />} title={t("Calibration", "การปรับเทียบ")}
+                        description={t("Your recorded body baseline", "ค่ามาตรฐานร่างกายที่บันทึกไว้")}
                         action={<Badge dot color={calibStatus === null ? TONE.idle : calibStatus.is_calibrated ? TONE.good : TONE.warn}>
-                            {calibStatus === null ? "Offline" : calibStatus.is_calibrated ? "Calibrated" : "Not calibrated"}
+                            {calibStatus === null ? t("Offline", "ออฟไลน์") : calibStatus.is_calibrated ? t("Calibrated", "ปรับเทียบแล้ว") : t("Not calibrated", "ยังไม่ได้ปรับเทียบ")}
                         </Badge>} />
                     <div className="mt-5 space-y-4">
                         <p className="text-sm text-muted">
                             {calibStatus === null
-                                ? <>Cannot reach the backend at <code className="font-mono text-fg">{API_LABEL}</code>.</>
+                                ? <>{t("Cannot reach the backend at", "เชื่อมต่อ backend ที่")} <code className="font-mono text-fg">{API_LABEL}</code>{t(".", " ไม่ได้")}</>
                                 : calibStatus.is_calibrated
-                                    ? "Your body baseline is recorded and the thresholds are personalised."
-                                    : "Run a calibration so the thresholds fit your body instead of the defaults."}
+                                    ? t("Your body baseline is recorded and the thresholds are personalised.", "บันทึกค่ามาตรฐานร่างกายแล้ว เกณฑ์ถูกปรับให้เข้ากับคุณ")
+                                    : t("Run a calibration so the thresholds fit your body instead of the defaults.", "ปรับเทียบเพื่อให้เกณฑ์เข้ากับร่างกายของคุณแทนค่าเริ่มต้น")}
                         </p>
 
                         {calibrating && (
                             <div className="space-y-2" aria-live="polite">
                                 <div className="flex justify-between text-xs">
-                                    <span className="text-muted">Sit straight and stay still…</span>
+                                    <span className="text-muted">{t("Sit straight and stay still…", "นั่งหลังตรงและนิ่งไว้…")}</span>
                                     <span className="font-mono text-accent tabular-nums">{Math.round(calibProgress)}%</span>
                                 </div>
-                                <ProgressBar value={calibProgress} label="Calibration progress" />
+                                <ProgressBar value={calibProgress} label={t("Calibration progress", "ความคืบหน้าการปรับเทียบ")} />
                             </div>
                         )}
 
                         <Button className="w-full" onClick={handleCalibrate} disabled={calibrating || calibStatus === null}>
                             {calibrating ? <Spinner /> : <IconTarget />}
-                            {calibrating ? "Calibrating…" : "Start calibration"}
+                            {calibrating ? t("Calibrating…", "กำลังปรับเทียบ…") : t("Start calibration", "เริ่มปรับเทียบ")}
                         </Button>
 
                         <Hint>
-                            Sit in your best upright posture, head neutral and back straight, then press Start.
-                            The system records your baseline over 5 seconds.
+                            {t("Sit side-on to the camera in your best upright posture, head neutral and back straight, then press Start. The system records your baseline over 5 seconds.",
+                                "หันด้านข้างให้กล้อง นั่งหลังตรงในท่าที่ดีที่สุด ศีรษะตรง แล้วกดเริ่ม ระบบจะบันทึกค่ามาตรฐานของคุณภายใน 5 วินาที")}
                         </Hint>
                     </div>
                 </Card>

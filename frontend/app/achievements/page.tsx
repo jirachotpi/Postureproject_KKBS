@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo } from "react";
 
 import { API_LABEL, getJson, isHistory, toDateKey, parseDateKey, daysAgo } from "../lib/api";
+import { useI18n, type Text } from "../lib/i18n";
 import { Badge, Banner, Card, CardHeader, PageHeader, ProgressBar, Segmented, StatTile, TONE, alpha, cx } from "../components/ui";
 import { IconActivity, IconAlert, IconAward, IconCheck, IconFlame, IconLock, IconStar, IconTrophy } from "../components/icons";
 
@@ -106,9 +107,9 @@ type BadgeTier = "bronze" | "silver" | "gold" | "platinum";
 
 interface BadgeDef {
     id: string;
-    title: string;
-    desc: string;
-    requirement: string;
+    title: Text;
+    desc: Text;
+    requirement: Text;
     tier: BadgeTier;
     category: "streak" | "quality" | "consistency";
     check: (s: ReturnType<typeof computeStats>) => boolean;
@@ -118,82 +119,108 @@ interface BadgeDef {
 const BADGES: BadgeDef[] = [
     // ── Streak badges ──
     {
-        id: "streak_1", title: "First Step", desc: "Begin your posture journey",
-        requirement: "Log 1 active day", tier: "bronze", category: "streak",
+        id: "streak_1",
+        title: { en: "First Step", th: "ก้าวแรก" },
+        desc: { en: "Begin your posture journey", th: "เริ่มต้นดูแลท่านั่ง" },
+        requirement: { en: "Log 1 active day", th: "ใช้งาน 1 วัน" }, tier: "bronze", category: "streak",
         check: s => s.totalDays >= 1,
         progress: s => ({ current: Math.min(s.totalDays, 1), max: 1 }),
     },
     {
-        id: "streak_3", title: "On a Roll", desc: "3 consecutive days with posture data",
-        requirement: "3-day streak", tier: "bronze", category: "streak",
+        id: "streak_3",
+        title: { en: "On a Roll", th: "ติดลม" },
+        desc: { en: "3 consecutive days with posture data", th: "มีข้อมูลท่านั่งติดกัน 3 วัน" },
+        requirement: { en: "3-day streak", th: "ต่อเนื่อง 3 วัน" }, tier: "bronze", category: "streak",
         check: s => s.bestStreak >= 3,
         progress: s => ({ current: Math.min(s.bestStreak, 3), max: 3 }),
     },
     {
-        id: "streak_7", title: "Week Warrior", desc: "A full week of tracked posture",
-        requirement: "7-day streak", tier: "silver", category: "streak",
+        id: "streak_7",
+        title: { en: "Week Warrior", th: "นักสู้ประจำสัปดาห์" },
+        desc: { en: "A full week of tracked posture", th: "ติดตามท่านั่งครบหนึ่งสัปดาห์" },
+        requirement: { en: "7-day streak", th: "ต่อเนื่อง 7 วัน" }, tier: "silver", category: "streak",
         check: s => s.bestStreak >= 7,
         progress: s => ({ current: Math.min(s.bestStreak, 7), max: 7 }),
     },
     {
-        id: "streak_14", title: "Fortnight", desc: "Two solid weeks of dedication",
-        requirement: "14-day streak", tier: "silver", category: "streak",
+        id: "streak_14",
+        title: { en: "Fortnight", th: "สองสัปดาห์" },
+        desc: { en: "Two solid weeks of dedication", th: "ตั้งใจต่อเนื่องสองสัปดาห์เต็ม" },
+        requirement: { en: "14-day streak", th: "ต่อเนื่อง 14 วัน" }, tier: "silver", category: "streak",
         check: s => s.bestStreak >= 14,
         progress: s => ({ current: Math.min(s.bestStreak, 14), max: 14 }),
     },
     {
-        id: "streak_30", title: "Month Master", desc: "30-day unbroken posture streak",
-        requirement: "30-day streak", tier: "gold", category: "streak",
+        id: "streak_30",
+        title: { en: "Month Master", th: "เจ้าแห่งเดือน" },
+        desc: { en: "30-day unbroken posture streak", th: "ติดตามท่านั่งไม่ขาดเลย 30 วัน" },
+        requirement: { en: "30-day streak", th: "ต่อเนื่อง 30 วัน" }, tier: "gold", category: "streak",
         check: s => s.bestStreak >= 30,
         progress: s => ({ current: Math.min(s.bestStreak, 30), max: 30 }),
     },
     {
-        id: "streak_100", title: "Century", desc: "An extraordinary 100-day achievement",
-        requirement: "100-day streak", tier: "platinum", category: "streak",
+        id: "streak_100",
+        title: { en: "Century", th: "ร้อยวัน" },
+        desc: { en: "An extraordinary 100-day achievement", th: "ความสำเร็จสุดพิเศษ 100 วัน" },
+        requirement: { en: "100-day streak", th: "ต่อเนื่อง 100 วัน" }, tier: "platinum", category: "streak",
         check: s => s.bestStreak >= 100,
         progress: s => ({ current: Math.min(s.bestStreak, 100), max: 100 }),
     },
     // ── Quality badges ──
     {
-        id: "no_critical_3", title: "Mindful Sitter", desc: "3 days without any CRITICAL posture",
-        requirement: "3 consecutive critical-free days", tier: "bronze", category: "quality",
+        id: "no_critical_3",
+        title: { en: "Mindful Sitter", th: "นั่งอย่างมีสติ" },
+        desc: { en: "3 days without any CRITICAL posture", th: "3 วันที่ไม่มีช่วงผิดท่ามากเลย" },
+        requirement: { en: "3 consecutive critical-free days", th: "ไม่มีผิดท่ามากติดกัน 3 วัน" }, tier: "bronze", category: "quality",
         check: s => s.bestCritFreeStreak >= 3,
         progress: s => ({ current: Math.min(s.bestCritFreeStreak, 3), max: 3 }),
     },
     {
-        id: "no_critical_7", title: "Posture Guardian", desc: "A full week without a single CRITICAL session",
-        requirement: "7 consecutive critical-free days", tier: "silver", category: "quality",
+        id: "no_critical_7",
+        title: { en: "Posture Guardian", th: "ผู้พิทักษ์ท่านั่ง" },
+        desc: { en: "A full week without a single CRITICAL session", th: "หนึ่งสัปดาห์เต็มโดยไม่มีช่วงผิดท่ามากเลย" },
+        requirement: { en: "7 consecutive critical-free days", th: "ไม่มีผิดท่ามากติดกัน 7 วัน" }, tier: "silver", category: "quality",
         check: s => s.bestCritFreeStreak >= 7,
         progress: s => ({ current: Math.min(s.bestCritFreeStreak, 7), max: 7 }),
     },
     {
-        id: "perfect_day", title: "Perfect Form", desc: "An exceptional day of posture awareness",
-        requirement: "Ergonomic score ≥ 95 on any day", tier: "gold", category: "quality",
+        id: "perfect_day",
+        title: { en: "Perfect Form", th: "ท่าสมบูรณ์แบบ" },
+        desc: { en: "An exceptional day of posture awareness", th: "วันที่ใส่ใจท่านั่งได้ยอดเยี่ยม" },
+        requirement: { en: "Ergonomic score ≥ 95 on any day", th: "คะแนนการนั่ง ≥ 95 วันใดก็ได้" }, tier: "gold", category: "quality",
         check: s => s.perfectDays >= 1,
         progress: s => ({ current: Math.min(s.perfectDays, 1), max: 1 }),
     },
     {
-        id: "avg_score_80", title: "Consistent Excellence", desc: "Maintaining high average ergonomic score",
-        requirement: "Average score ≥ 80 across all sessions", tier: "gold", category: "quality",
+        id: "avg_score_80",
+        title: { en: "Consistent Excellence", th: "ดีสม่ำเสมอ" },
+        desc: { en: "Maintaining high average ergonomic score", th: "รักษาคะแนนเฉลี่ยให้สูงไว้ได้" },
+        requirement: { en: "Average score ≥ 80 across all sessions", th: "คะแนนเฉลี่ยทุกวัน ≥ 80" }, tier: "gold", category: "quality",
         check: s => s.avgScore >= 80,
         progress: s => ({ current: Math.min(s.avgScore, 80), max: 80 }),
     },
     // ── Consistency badges ──
     {
-        id: "days_7", title: "Regular", desc: "Tracked posture for 7 total days",
-        requirement: "7 active days (any)", tier: "bronze", category: "consistency",
+        id: "days_7",
+        title: { en: "Regular", th: "ขาประจำ" },
+        desc: { en: "Tracked posture for 7 total days", th: "ติดตามท่านั่งรวม 7 วัน" },
+        requirement: { en: "7 active days (any)", th: "ใช้งานรวม 7 วัน (ไม่ต้องติดกัน)" }, tier: "bronze", category: "consistency",
         check: s => s.totalDays >= 7,
         progress: s => ({ current: Math.min(s.totalDays, 7), max: 7 }),
     },
     {
-        id: "days_30", title: "Committed", desc: "30 total days of monitoring",
-        requirement: "30 active days (any)", tier: "silver", category: "consistency",
+        id: "days_30",
+        title: { en: "Committed", th: "มุ่งมั่น" },
+        desc: { en: "30 total days of monitoring", th: "ติดตามท่านั่งรวม 30 วัน" },
+        requirement: { en: "30 active days (any)", th: "ใช้งานรวม 30 วัน (ไม่ต้องติดกัน)" }, tier: "silver", category: "consistency",
         check: s => s.totalDays >= 30,
         progress: s => ({ current: Math.min(s.totalDays, 30), max: 30 }),
     },
     {
-        id: "no_critical_total_14", title: "Discipline", desc: "Most of your days are CRITICAL-free",
-        requirement: "14 total critical-free days", tier: "gold", category: "consistency",
+        id: "no_critical_total_14",
+        title: { en: "Discipline", th: "มีวินัย" },
+        desc: { en: "Most of your days are CRITICAL-free", th: "วันส่วนใหญ่ไม่มีช่วงผิดท่ามาก" },
+        requirement: { en: "14 total critical-free days", th: "ไม่มีผิดท่ามากรวม 14 วัน" }, tier: "gold", category: "consistency",
         check: s => s.criticalFreeDays >= 14,
         progress: s => ({ current: Math.min(s.criticalFreeDays, 14), max: 14 }),
     },
@@ -201,11 +228,11 @@ const BADGES: BadgeDef[] = [
 
 
 // ─── Tier styles ─────────────────────────────────────────────────────────────
-const TIER: Record<BadgeTier, { label: string; color: string }> = {
-    bronze: { label: "Bronze", color: "var(--bronze)" },
-    silver: { label: "Silver", color: "var(--silver)" },
-    gold: { label: "Gold", color: "var(--gold)" },
-    platinum: { label: "Platinum", color: TONE.away },
+const TIER: Record<BadgeTier, { label: Text; color: string }> = {
+    bronze: { label: { en: "Bronze", th: "ทองแดง" }, color: "var(--bronze)" },
+    silver: { label: { en: "Silver", th: "เงิน" }, color: "var(--silver)" },
+    gold: { label: { en: "Gold", th: "ทอง" }, color: "var(--gold)" },
+    platinum: { label: { en: "Platinum", th: "แพลทินัม" }, color: TONE.away },
 };
 
 const CATEGORY_ICON: Record<BadgeDef["category"], React.ReactNode> = {
@@ -216,6 +243,7 @@ const CATEGORY_ICON: Record<BadgeDef["category"], React.ReactNode> = {
 
 // ─── Badge Card ───────────────────────────────────────────────────────────────
 function BadgeCard({ badge, unlocked, stats }: { badge: BadgeDef; unlocked: boolean; stats: ReturnType<typeof computeStats> }) {
+    const { t, pick } = useI18n();
     const tier = TIER[badge.tier];
     const prog = badge.progress?.(stats);
     const pct = prog ? Math.round((prog.current / prog.max) * 100) : (unlocked ? 100 : 0);
@@ -233,37 +261,38 @@ function BadgeCard({ badge, unlocked, stats }: { badge: BadgeDef; unlocked: bool
                 </span>
                 <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                        <h3 className={cx("text-sm font-semibold leading-tight", unlocked ? "text-fg" : "text-muted")}>{badge.title}</h3>
-                        <Badge color={unlocked ? tier.color : TONE.idle}>{tier.label}</Badge>
+                        <h3 className={cx("text-sm font-semibold leading-tight", unlocked ? "text-fg" : "text-muted")}>{pick(badge.title)}</h3>
+                        <Badge color={unlocked ? tier.color : TONE.idle}>{pick(tier.label)}</Badge>
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-subtle">{badge.desc}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-subtle">{pick(badge.desc)}</p>
                 </div>
             </div>
 
             <div className="mt-auto pt-4">
                 <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
-                    <span className="truncate text-subtle">{badge.requirement}</span>
+                    <span className="truncate text-subtle">{pick(badge.requirement)}</span>
                     <span className="flex shrink-0 items-center gap-1 font-mono tabular-nums" style={{ color: unlocked ? tier.color : TONE.idle }}>
                         {unlocked && <IconCheck className="h-3.5 w-3.5" />}
-                        {prog ? `${prog.current}/${prog.max}` : (unlocked ? "Done" : "—")}
+                        {prog ? `${prog.current}/${prog.max}` : (unlocked ? t("Done", "สำเร็จ") : "—")}
                     </span>
                 </div>
-                <ProgressBar value={pct} color={unlocked ? tier.color : TONE.idle} label={`${badge.title} progress`} />
+                <ProgressBar value={pct} color={unlocked ? tier.color : TONE.idle} label={t(`${badge.title.en} progress`, `ความคืบหน้า ${badge.title.th}`)} />
             </div>
         </div>
     );
 }
 
 // ─── Streak Calendar ─────────────────────────────────────────────────────────
-const CAL_LEGEND = [
-    { color: TONE.good, label: "≥ 90" },
-    { color: TONE.info, label: "75–89" },
-    { color: TONE.warn, label: "60–74" },
-    { color: TONE.crit, label: "< 60" },
-    { color: TONE.grid, label: "No data" },
+const CAL_LEGEND: { color: string; label: Text }[] = [
+    { color: TONE.good, label: { en: "≥ 90", th: "≥ 90" } },
+    { color: TONE.info, label: { en: "75–89", th: "75–89" } },
+    { color: TONE.warn, label: { en: "60–74", th: "60–74" } },
+    { color: TONE.crit, label: { en: "< 60", th: "< 60" } },
+    { color: TONE.grid, label: { en: "No data", th: "ไม่มีข้อมูล" } },
 ];
 
 function StreakCalendar({ history }: { history: History }) {
+    const { t, pick, locale } = useI18n();
     const cells = useMemo(() => {
         const result = [];
         for (let i = 27; i >= 0; i--) {
@@ -289,13 +318,14 @@ function StreakCalendar({ history }: { history: History }) {
             <div className="mb-2 grid grid-cols-7 gap-1.5">
                 {cells.slice(0, 7).map(c => (
                     <span key={c.key} className="text-center text-[10px] text-subtle">
-                        {c.date.toLocaleDateString("en-US", { weekday: "narrow" })}
+                        {c.date.toLocaleDateString(locale, { weekday: "narrow" })}
                     </span>
                 ))}
             </div>
             <div className="grid grid-cols-7 gap-1.5">
                 {cells.map(c => {
-                    const label = `${c.key}: ${c.has ? `score ${Math.round(c.score)}` : "no data"}`;
+                    const day = c.date.toLocaleDateString(locale, { day: "numeric", month: "short" });
+                    const label = `${day}: ${c.has ? t(`score ${Math.round(c.score)}`, `คะแนน ${Math.round(c.score)}`) : t("no data", "ไม่มีข้อมูล")}`;
                     return (
                         <div key={c.key} title={label} aria-label={label} role="img"
                             className="aspect-square rounded-md ring-1 ring-inset ring-fg/5"
@@ -305,9 +335,9 @@ function StreakCalendar({ history }: { history: History }) {
             </div>
             <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2">
                 {CAL_LEGEND.map(l => (
-                    <span key={l.label} className="flex items-center gap-1.5 text-xs text-subtle">
+                    <span key={l.label.en} className="flex items-center gap-1.5 text-xs text-subtle">
                         <span className="h-2.5 w-2.5 rounded-sm" style={{ background: l.color }} aria-hidden="true" />
-                        {l.label}
+                        {pick(l.label)}
                     </span>
                 ))}
             </div>
@@ -317,13 +347,18 @@ function StreakCalendar({ history }: { history: History }) {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 const CATEGORIES = [
-    { key: "all", label: "All" },
-    { key: "streak", label: "Streaks" },
-    { key: "quality", label: "Quality" },
-    { key: "consistency", label: "Consistency" },
+    { key: "all", label: { en: "All", th: "ทั้งหมด" } },
+    { key: "streak", label: { en: "Streaks", th: "ความต่อเนื่อง" } },
+    { key: "quality", label: { en: "Quality", th: "คุณภาพ" } },
+    { key: "consistency", label: { en: "Consistency", th: "สม่ำเสมอ" } },
 ] as const;
 
+const CATEGORY_LABEL: Record<BadgeDef["category"], Text> = {
+    streak: CATEGORIES[1].label, quality: CATEGORIES[2].label, consistency: CATEGORIES[3].label,
+};
+
 export default function AchievementsPage() {
+    const { t, pick } = useI18n();
     const [history, setHistory] = useState<History>({});
     const [backendOnline, setBackendOnline] = useState(false);
     const [loaded, setLoaded] = useState(false);
@@ -351,52 +386,55 @@ export default function AchievementsPage() {
     return (
         <>
             <PageHeader
-                title="Streaks & achievements"
-                description="Build the habit: keep a daily streak, avoid critical posture, and unlock badges along the way."
+                title={t("Streaks & achievements", "ความต่อเนื่องและความสำเร็จ")}
+                description={t("Build the habit: keep a daily streak, avoid critical posture, and unlock badges along the way.",
+                    "สร้างนิสัยที่ดี ใช้งานต่อเนื่องทุกวัน เลี่ยงการนั่งผิดท่านานๆ แล้วปลดล็อกเหรียญรางวัลไปเรื่อยๆ")}
             />
 
             {loaded && !backendOnline && (
-                <Banner color={TONE.warn} icon={<IconAlert className="h-5 w-5" />} title="Showing demo data">
-                    The backend at <code className="font-mono">{API_LABEL}</code> is not reachable, so these numbers are sample history.
+                <Banner color={TONE.warn} icon={<IconAlert className="h-5 w-5" />} title={t("Showing demo data", "กำลังแสดงข้อมูลตัวอย่าง")}>
+                    {t("The backend at", "เชื่อมต่อ backend ที่")} <code className="font-mono">{API_LABEL}</code>{" "}
+                    {t("is not reachable, so these numbers are sample history.", "ไม่ได้ ตัวเลขในหน้านี้จึงเป็นประวัติตัวอย่าง")}
                 </Banner>
             )}
 
             {/* ── KPI strip ── */}
             <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <StatTile label="Current streak" value={stats.currentStreak} unit=" days" hint="Consecutive active days"
-                    icon={<IconFlame />} color={TONE.bad} />
-                <StatTile label="Best streak" value={stats.bestStreak} unit=" days" hint="Personal record"
-                    icon={<IconTrophy />} color="var(--gold)" />
-                <StatTile label="Badges earned" value={`${unlockedCount}/${BADGES.length}`} hint="Achievements unlocked"
-                    icon={<IconAward />} color={TONE.away} />
-                <StatTile label="Average score" value={stats.avgScore} unit="/100" hint="Across all days"
-                    icon={<IconStar />} color={TONE.good} />
+                <StatTile label={t("Current streak", "ต่อเนื่องตอนนี้")} value={stats.currentStreak} unit={t(" days", " วัน")}
+                    hint={t("Consecutive active days", "วันที่ใช้งานติดกัน")} icon={<IconFlame />} color={TONE.bad} />
+                <StatTile label={t("Best streak", "ต่อเนื่องสูงสุด")} value={stats.bestStreak} unit={t(" days", " วัน")}
+                    hint={t("Personal record", "สถิติส่วนตัว")} icon={<IconTrophy />} color="var(--gold)" />
+                <StatTile label={t("Badges earned", "เหรียญที่ได้")} value={`${unlockedCount}/${BADGES.length}`}
+                    hint={t("Achievements unlocked", "ความสำเร็จที่ปลดล็อกแล้ว")} icon={<IconAward />} color={TONE.away} />
+                <StatTile label={t("Average score", "คะแนนเฉลี่ย")} value={stats.avgScore} unit="/100"
+                    hint={t("Across all days", "จากทุกวัน")} icon={<IconStar />} color={TONE.good} />
             </div>
 
             <div className="grid gap-5 lg:grid-cols-3">
                 {/* ── Calendar + category progress ── */}
                 <div className="space-y-5">
                     <Card className="p-5">
-                        <CardHeader title="Posture calendar" description="Last 28 days · colour shows the ergonomic score"
-                            action={<Badge color={TONE.bad}><IconFlame className="h-3.5 w-3.5" />{stats.currentStreak}d</Badge>} />
+                        <CardHeader title={t("Posture calendar", "ปฏิทินท่านั่ง")}
+                            description={t("Last 28 days · colour shows the ergonomic score", "28 วันล่าสุด · สีแสดงคะแนนการนั่ง")}
+                            action={<Badge color={TONE.bad}><IconFlame className="h-3.5 w-3.5" />{t(`${stats.currentStreak}d`, `${stats.currentStreak} วัน`)}</Badge>} />
                         <div className="mt-5">
                             <StreakCalendar history={history} />
                         </div>
                     </Card>
 
                     <Card className="p-5">
-                        <CardHeader title="Progress by category" />
+                        <CardHeader title={t("Progress by category", "ความคืบหน้าแต่ละหมวด")} />
                         <ul className="mt-4 space-y-4">
                             {categoryProgress.map(c => (
                                 <li key={c.cat}>
                                     <div className="mb-1.5 flex items-center justify-between text-sm">
-                                        <span className="flex items-center gap-2 capitalize text-muted">
+                                        <span className="flex items-center gap-2 text-muted">
                                             <span className="text-subtle [&>svg]:h-4 [&>svg]:w-4">{CATEGORY_ICON[c.cat]}</span>
-                                            {c.cat}
+                                            {pick(CATEGORY_LABEL[c.cat])}
                                         </span>
                                         <span className="font-mono text-xs text-fg tabular-nums">{c.done}/{c.total}</span>
                                     </div>
-                                    <ProgressBar value={(c.done / c.total) * 100} label={`${c.cat} badges unlocked`} />
+                                    <ProgressBar value={(c.done / c.total) * 100} label={t(`${CATEGORY_LABEL[c.cat].en} badges unlocked`, `เหรียญหมวด${CATEGORY_LABEL[c.cat].th}ที่ปลดล็อกแล้ว`)} />
                                 </li>
                             ))}
                         </ul>
@@ -406,9 +444,10 @@ export default function AchievementsPage() {
                 {/* ── Badges ── */}
                 <Card className="p-5 lg:col-span-2">
                     <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <CardHeader title="Badges" description={`${unlockedCount} of ${BADGES.length} unlocked`} />
-                        <Segmented label="Badge category" value={filter} onChange={setFilter}
-                            options={CATEGORIES.map(c => ({ value: c.key, label: c.label }))} />
+                        <CardHeader title={t("Badges", "เหรียญรางวัล")}
+                            description={t(`${unlockedCount} of ${BADGES.length} unlocked`, `ปลดล็อกแล้ว ${unlockedCount} จาก ${BADGES.length}`)} />
+                        <Segmented label={t("Badge category", "หมวดเหรียญ")} value={filter} onChange={setFilter}
+                            options={CATEGORIES.map(c => ({ value: c.key, label: pick(c.label) }))} />
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
                         {sorted.map(badge => (

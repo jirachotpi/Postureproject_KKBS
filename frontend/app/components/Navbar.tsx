@@ -3,16 +3,39 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { API_LABEL, BackendMismatchError, getJson, isHealth, type Health } from "../lib/api";
+import { setLang, useI18n, type Text } from "../lib/i18n";
 import { TONE, cx } from "./ui";
 import { IconMoon, IconSun } from "./icons";
 
-const NAV_LINKS = [
-    { href: "/", label: "Dashboard" },
-    { href: "/analytics", label: "Analytics" },
-    { href: "/achievements", label: "Streaks" },
-    { href: "/exercises", label: "Exercises" },
-    { href: "/settings", label: "Settings" },
+const NAV_LINKS: { href: string; label: Text }[] = [
+    { href: "/", label: { en: "Dashboard", th: "แดชบอร์ด" } },
+    { href: "/analytics", label: { en: "Analytics", th: "สถิติ" } },
+    { href: "/achievements", label: { en: "Streaks", th: "ความต่อเนื่อง" } },
+    { href: "/exercises", label: { en: "Exercises", th: "ท่ายืดเหยียด" } },
+    { href: "/settings", label: { en: "Settings", th: "ตั้งค่า" } },
 ];
+
+// ─── Language ─────────────────────────────────────────────────────────────────
+function LanguageToggle() {
+    const { lang, t } = useI18n();
+
+    // Screen readers and the browser's spell checker follow <html lang>
+    useEffect(() => { document.documentElement.lang = lang; }, [lang]);
+
+    const next = lang === "th" ? "en" : "th";
+    return (
+        <button
+            type="button"
+            onClick={() => setLang(next)}
+            aria-label={t("เปลี่ยนเป็นภาษาไทย", "Switch to English")}
+            title={t("ภาษาไทย", "English")}
+            lang={next}
+            className="grid h-9 min-w-9 cursor-pointer place-items-center rounded-md px-2 text-xs font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+        >
+            {next === "th" ? "ไทย" : "EN"}
+        </button>
+    );
+}
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 // The .dark class on <html> is the source of truth; layout.tsx sets it before
@@ -24,6 +47,7 @@ function subscribeTheme(onChange: () => void) {
 }
 
 function ThemeToggle() {
+    const { t } = useI18n();
     const dark = useSyncExternalStore(
         subscribeTheme,
         () => document.documentElement.classList.contains("dark"),
@@ -40,8 +64,8 @@ function ThemeToggle() {
         <button
             type="button"
             onClick={toggle}
-            aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
-            title={dark ? "Light theme" : "Dark theme"}
+            aria-label={dark ? t("Switch to light theme", "เปลี่ยนเป็นธีมสว่าง") : t("Switch to dark theme", "เปลี่ยนเป็นธีมมืด")}
+            title={dark ? t("Light theme", "ธีมสว่าง") : t("Dark theme", "ธีมมืด")}
             className="grid h-9 w-9 cursor-pointer place-items-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-fg"
         >
             {dark ? <IconSun /> : <IconMoon />}
@@ -51,6 +75,7 @@ function ThemeToggle() {
 
 // ─── Navbar ───────────────────────────────────────────────────────────────────
 export default function Navbar() {
+    const { t, pick } = useI18n();
     const pathname = usePathname();
     const [health, setHealth] = useState<Health | null>(null);
     // Something answered, but not with the NangTrong /health shape
@@ -73,17 +98,19 @@ export default function Navbar() {
     }, []);
 
     const status = wrongService
-        ? { color: TONE.crit, label: "Wrong backend" }
+        ? { color: TONE.crit, label: t("Wrong backend", "backend ไม่ถูกตัว") }
         : !health
-        ? { color: TONE.idle, label: "Backend offline" }
+        ? { color: TONE.idle, label: t("Backend offline", "backend ไม่ทำงาน") }
         : !health.camera.online
-            ? { color: TONE.warn, label: "No camera" }
-            : { color: TONE.good, label: "Live" };
+            ? { color: TONE.warn, label: t("No camera", "ไม่มีกล้อง") }
+            : { color: TONE.good, label: t("Live", "ออนไลน์") };
+    const storage = health?.storage === "mongodb" ? "MongoDB" : t("local JSON file", "ไฟล์ JSON ในเครื่อง");
     const statusDetail = wrongService
-        ? `Another app is answering at ${API_LABEL}. Stop it, or point NEXT_PUBLIC_API_BASE at the NangTrong backend.`
+        ? t(`Another app is answering at ${API_LABEL}. Stop it, or point NEXT_PUBLIC_API_BASE at the NangTrong backend.`,
+            `มีโปรแกรมอื่นตอบอยู่ที่ ${API_LABEL} ให้ปิดโปรแกรมนั้น หรือตั้ง NEXT_PUBLIC_API_BASE ให้ชี้ไปที่ backend ของ NangTrong`)
         : health
-        ? `Backend ${API_LABEL} · storage: ${health.storage === "mongodb" ? "MongoDB" : "local JSON file"}`
-        : `Cannot reach ${API_LABEL}`;
+        ? t(`Backend ${API_LABEL} · storage: ${storage}`, `backend ${API_LABEL} · ที่เก็บข้อมูล: ${storage}`)
+        : t(`Cannot reach ${API_LABEL}`, `เชื่อมต่อ ${API_LABEL} ไม่ได้`);
 
     const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
@@ -102,7 +129,7 @@ export default function Navbar() {
                     className,
                 )}
             >
-                {label}
+                {pick(label)}
             </Link>
         );
     });
@@ -114,7 +141,7 @@ export default function Navbar() {
                     NangTrong
                 </Link>
 
-                <nav aria-label="Main" className="hidden h-full items-center gap-7 md:flex">
+                <nav aria-label={t("Main", "เมนูหลัก")} className="hidden h-full items-center gap-7 md:flex">
                     {links("")}
                 </nav>
 
@@ -123,12 +150,13 @@ export default function Navbar() {
                         <span className="h-2 w-2 rounded-full" style={{ background: status.color }} aria-hidden="true" />
                         {status.label}
                     </span>
+                    <LanguageToggle />
                     <ThemeToggle />
                 </div>
             </div>
 
             {/* Mobile: the same links as a scrollable row */}
-            <nav aria-label="Main" className="flex h-11 items-center gap-6 overflow-x-auto border-t border-line px-4 [scrollbar-width:none] sm:px-6 md:hidden [&::-webkit-scrollbar]:hidden">
+            <nav aria-label={t("Main", "เมนูหลัก")} className="flex h-11 items-center gap-6 overflow-x-auto border-t border-line px-4 [scrollbar-width:none] sm:px-6 md:hidden [&::-webkit-scrollbar]:hidden">
                 {links("")}
             </nav>
         </header>

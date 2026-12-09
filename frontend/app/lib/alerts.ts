@@ -1,6 +1,8 @@
 // Posture alerts: when to alert, the alert sound and the desktop notification.
 
-export const APP_TITLE = "NangTrong – Posture Monitor";
+import { readLang, type Text } from "./i18n";
+
+export { APP_TITLE } from "./app";
 
 export type AlertLevel = "BAD" | "CRITICAL";
 
@@ -47,16 +49,22 @@ export function nextAlert(
     return { alert: null, tracker };
 }
 
-export const ALERT_TEXT: Record<AlertLevel, { title: string; body: string; tab: string }> = {
+export const ALERT_TEXT: Record<AlertLevel, { title: Text; body: Text; tab: Text }> = {
     BAD: {
-        title: "Poor posture",
-        body: "You have been sitting in a poor posture for a while. Sit back and straighten up. / นั่งผิดท่ามาสักพักแล้ว ลองนั่งหลังตรง",
-        tab: "Poor posture",
+        title: { en: "Poor posture", th: "นั่งผิดท่า" },
+        body: {
+            en: "You have been sitting in a poor posture for a while. Sit back and straighten up.",
+            th: "คุณนั่งผิดท่ามาสักพักแล้ว ลองนั่งพิงพนักและยืดหลังให้ตรง",
+        },
+        tab: { en: "Poor posture", th: "นั่งผิดท่า" },
     },
     CRITICAL: {
-        title: "Time for a break",
-        body: "Poor posture for over a minute. Stand up and stretch. / นั่งผิดท่านานแล้ว ลุกขึ้นยืดเส้นสักครู่",
-        tab: "Take a break",
+        title: { en: "Time for a break", th: "ได้เวลาพัก" },
+        body: {
+            en: "Poor posture for over a minute. Stand up and stretch.",
+            th: "นั่งผิดท่านานเกินหนึ่งนาทีแล้ว ลุกขึ้นยืดเส้นยืดสายสักครู่",
+        },
+        tab: { en: "Take a break", th: "ลุกพักสักครู่" },
     },
 };
 
@@ -106,9 +114,10 @@ export function notificationsSupported(): boolean {
 export function showAlertNotification(level: AlertLevel): boolean {
     if (!notificationsSupported() || Notification.permission !== "granted") return false;
     const text = ALERT_TEXT[level];
+    const lang = readLang();
     try {
         // Same tag: a new alert replaces the previous one instead of stacking up
-        const n = new Notification(text.title, { body: text.body, tag: "nangtrong-posture", icon: "/favicon.ico" });
+        const n = new Notification(text.title[lang], { body: text.body[lang], tag: "nangtrong-posture", icon: "/favicon.ico" });
         n.onclick = () => { window.focus(); n.close(); };
         return true;
     } catch {
