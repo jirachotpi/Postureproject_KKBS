@@ -2,8 +2,8 @@
 import { useState, useEffect, useCallback } from "react";
 
 import { API_BASE } from "../lib/api";
-import { Badge, Button, Card, CardHeader, PageHeader, ProgressBar, Spinner, TONE, cx } from "../components/ui";
-import { IconBell, IconCamera, IconCheck, IconInfo, IconSave, IconSliders, IconTarget, IconVolume } from "../components/icons";
+import { Badge, Banner, Button, Card, CardHeader, PageHeader, ProgressBar, Spinner, TONE, cx } from "../components/ui";
+import { IconAlert, IconBell, IconCamera, IconCheck, IconInfo, IconSave, IconSliders, IconTarget, IconVolume } from "../components/icons";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Settings {
@@ -134,7 +134,10 @@ export default function SettingsPage() {
     const [calibrating, setCalibrating] = useState(false);
     const [calibProgress, setCalibProgress] = useState(0);
     const [notifyPerm, setNotifyPerm] = useState<NotificationPermission>("default");
-    const [saved, setSaved] = useState(false);
+    // "saved": stored locally and accepted by the backend; "local": the backend could not be reached
+    const [saveResult, setSaveResult] = useState<"saved" | "local" | null>(null);
+    const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
+    const [cameraMsg, setCameraMsg] = useState<{ ok: boolean; text: string } | null>(null);
     const [cameraInput, setCameraInput] = useState("0");
 
     useEffect(() => {
@@ -173,8 +176,11 @@ export default function SettingsPage() {
                         setCameraInput(beSettings.camera_source);
                     }
                 }
-            } catch (err) {
-                console.error("Failed to sync with backend:", err);
+                setBackendOnline(statusRes.ok && settingsRes.ok);
+            } catch {
+                // Backend not running: keep the locally saved values and show the offline banner.
+                // No console.error here: Next.js dev turns that into an error overlay.
+                setBackendOnline(false);
             }
         }
         syncSettings();
@@ -189,8 +195,9 @@ export default function SettingsPage() {
         localStorage.setItem("ergoside_settings", JSON.stringify(settings));
 
         // Push thresholds to backend
+        let accepted = false;
         try {
-            await fetch(`${API_BASE}/settings`, {
+            const res = await fetch(`${API_BASE}/settings`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -198,12 +205,12 @@ export default function SettingsPage() {
                     fhp_threshold: settings.fhpThreshold
                 })
             });
-        } catch (err) {
-            console.error("Failed to save to backend:", err);
-        }
+            accepted = res.ok;
+        } catch { /* offline: reported through saveResult */ }
 
-        setSaved(true);
-        setTimeout(() => setSaved(false), 2500);
+        setBackendOnline(accepted);
+        setSaveResult(accepted ? "saved" : "local");
+        setTimeout(() => setSaveResult(null), 3500);
     };
 
     const handleRequestNotify = async () => {
@@ -234,23 +241,22 @@ export default function SettingsPage() {
         const input = cameraInput.trim();
         const isIndex = ["0", "1", "2", "3"].includes(input);
 
-        if (isIndex) {
-            update("cameraSource", input);
-            update("cameraCustomUrl", "");
-        } else {
-            update("cameraSource", "custom");
-            update("cameraCustomUrl", input);
-        }
-
-        // Push camera change to backend
+        // Push camera change to backend; "Active" only changes once the backend accepts it
         try {
-            await fetch(`${API_BASE}/camera`, {
+            const res = await fetch(`${API_BASE}/camera`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ source: input })
             });
-        } catch (err) {
-            console.error("Failed to apply camera to backend:", err);
+            if (res.ok) {
+                update("cameraSource", isIndex ? input : "custom");
+                update("cameraCustomUrl", isIndex ? "" : input);
+                setCameraMsg({ ok: true, text: "Camera switched. The feed reconnects in a few seconds." });
+            } else {
+                setCameraMsg({ ok: false, text: `The backend rejected this source (HTTP ${res.status}).` });
+            }
+        } catch {
+            setCameraMsg({ ok: false, text: "Backend offline: the camera was not changed." });
         }
     };
 
@@ -266,12 +272,22 @@ export default function SettingsPage() {
                 title="Settings"
                 description="ปรับแต่งระบบให้เข้ากับร่างกายและสภาพแวดล้อมของคุณ — detection thresholds, alerts, camera and calibration."
                 actions={
-                    <Button onClick={handleSave} style={saved ? { background: TONE.good } : undefined}>
-                        {saved ? <IconCheck /> : <IconSave />}
-                        <span aria-live="polite">{saved ? "Saved" : "Save settings"}</span>
+                    <Button onClick={handleSave}
+                        style={saveResult ? { background: saveResult === "saved" ? TONE.good : TONE.warn } : undefined}>
+                        {saveResult === "saved" ? <IconCheck /> : saveResult === "local" ? <IconAlert /> : <IconSave />}
+                        <span aria-live="polite">
+                            {saveResult === "saved" ? "Saved" : saveResult === "local" ? "Saved on this device only" : "Save settings"}
+                        </span>
                     </Button>
                 }
             />
+
+            {backendOnline === false && (
+                <Banner color={TONE.warn} icon={<IconAlert className="h-5 w-5" />} title="Backend offline">
+                    Showing the values saved on this device. Thresholds, camera and calibration need the backend
+                    at <code className="font-mono">{API_BASE}</code>; start it and reload this page.
+                </Banner>
+            )}
 
             <div className="grid gap-5 lg:grid-cols-2">
                 {/* ── Posture sensitivity ── */}
@@ -332,6 +348,13 @@ export default function SettingsPage() {
                                     className="h-10 min-w-0 flex-1 rounded-lg border border-line-strong bg-surface-2 px-3 font-mono text-sm text-fg transition-colors placeholder:text-subtle focus:border-accent/70" />
                                 <Button onClick={handleCameraApply} disabled={!cameraInput.trim()}>Apply</Button>
                             </div>
+                            {cameraMsg && (
+                                <p className="mt-2 flex items-center gap-1.5 text-xs" role="status"
+                                    style={{ color: cameraMsg.ok ? TONE.good : TONE.warn }}>
+                                    {cameraMsg.ok ? <IconCheck className="h-3.5 w-3.5" /> : <IconAlert className="h-3.5 w-3.5" />}
+                                    {cameraMsg.text}
+                                </p>
+                            )}
                         </div>
                         <div className="flex items-center gap-2.5 rounded-lg border border-line bg-bg/40 px-3.5 py-3 text-xs">
                             <span className="h-2 w-2 shrink-0 rounded-full bg-info" aria-hidden="true" />
