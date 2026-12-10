@@ -3,6 +3,7 @@ import { IBM_Plex_Mono, IBM_Plex_Sans_Thai } from "next/font/google";
 import "./globals.css";
 import Navbar from "./components/Navbar";
 import PostureAlerts from "./components/PostureAlerts";
+import DemoBanner from "./components/DemoBanner";
 import { APP_TITLE } from "./lib/app";
 
 // Plex Sans Thai covers both the English UI and the Thai helper text
@@ -48,6 +49,7 @@ export default function RootLayout({
         <Navbar />
         <PostureAlerts />
         <main id="content" className="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-8 lg:pt-8">
+          <DemoBanner />
           {children}
         </main>
       </body>

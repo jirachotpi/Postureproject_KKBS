@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
 
-import { API_BASE, API_LABEL, getJson, isStatus } from "../lib/api";
+import { API_LABEL, apiFetch, getJson, isStatus } from "../lib/api";
 import { notificationsSupported, playAlertSound, showAlertNotification } from "../lib/alerts";
 import { useI18n, type Text } from "../lib/i18n";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "../lib/preferences";
@@ -129,8 +129,8 @@ export default function SettingsPage() {
         async function syncSettings() {
             try {
                 const [statusRes, settingsRes] = await Promise.all([
-                    fetch(`${API_BASE}/status`),
-                    fetch(`${API_BASE}/settings`)
+                    apiFetch("/status"),
+                    apiFetch("/settings")
                 ]);
 
                 if (statusRes.ok) {
@@ -172,7 +172,7 @@ export default function SettingsPage() {
         // Push thresholds to backend
         let accepted = false;
         try {
-            const res = await fetch(`${API_BASE}/settings`, {
+            const res = await apiFetch("/settings", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -210,7 +210,7 @@ export default function SettingsPage() {
     const handleCalibrate = async () => {
         setCalibrating(true);
         setCalibProgress(0);
-        try { await fetch(`${API_BASE}/calibrate`, { method: "POST" }); } catch {/* offline */ }
+        try { await apiFetch("/calibrate", { method: "POST" }); } catch {/* offline */ }
         const interval = setInterval(() => {
             setCalibProgress(p => {
                 if (p >= 100) { clearInterval(interval); return 100; }
@@ -230,7 +230,7 @@ export default function SettingsPage() {
 
         // Push camera change to backend; "Active" only changes once the backend accepts it
         try {
-            const res = await fetch(`${API_BASE}/camera`, {
+            const res = await apiFetch("/camera", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ source: input })

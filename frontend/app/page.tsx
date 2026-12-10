@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 
-import { API_BASE, API_LABEL, getJson, isStatus } from "./lib/api";
+import { API_BASE, API_LABEL, apiFetch, getJson, isStatus } from "./lib/api";
+import { DEMO_MODE, demoFrameSrc } from "./lib/demo";
 import { useI18n, type Text } from "./lib/i18n";
 import { Badge, Banner, Button, Card, CardHeader, PageHeader, ProgressBar, Spinner, StatTile, TONE, alpha } from "./components/ui";
 import { IconActivity, IconAlert, IconServer, IconTarget, IconUser, IconVideo, IconVideoOff } from "./components/icons";
@@ -167,7 +168,7 @@ export default function PostureDashboard() {
   const handleCalibrate = async () => {
     if (calibrating) return;
     setCalibRequested(true);
-    try { await fetch(`${API_BASE}/calibrate`, { method: "POST" }); } catch { /* offline */ }
+    try { await apiFetch("/calibrate", { method: "POST" }); } catch { /* offline */ }
     setTimeout(() => setCalibRequested(false), 1500);
   };
 
@@ -242,7 +243,7 @@ export default function PostureDashboard() {
                 <>
                   {/* MJPEG stream from the backend: next/image cannot render it */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`${API_BASE}/video_feed`}
+                  <img src={DEMO_MODE ? demoFrameSrc(status?.state) : `${API_BASE}/video_feed`}
                     alt={t("Live posture camera feed with skeleton overlay", "ภาพสดจากกล้องพร้อมโครงร่างท่าทาง")}
                     className="absolute inset-0 h-full w-full object-contain" />
                   <div className="absolute left-3 top-3">

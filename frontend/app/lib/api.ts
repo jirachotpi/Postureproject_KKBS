@@ -1,5 +1,7 @@
 // Shared API settings and helpers for every page.
 
+import { DEMO_MODE, demoFetch } from "./demo";
+
 /**
  * Backend URL.
  * - `npm run build`: "" (same origin). The backend serves the built dashboard itself,
@@ -14,7 +16,12 @@ export const API_BASE = (
 ).replace(/\/$/, "");
 
 /** API_BASE for messages shown to the user ("" would read as nothing). */
-export const API_LABEL = API_BASE || "this server";
+export const API_LABEL = DEMO_MODE ? "demo data" : API_BASE || "this server";
+
+/** fetch() for a backend route. In demo mode the route is answered in the browser (lib/demo.ts). */
+export function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+    return DEMO_MODE ? demoFetch(path, init) : fetch(`${API_BASE}${path}`, init);
+}
 
 /**
  * "YYYY-MM-DD" for a date in the user's local time zone.
@@ -52,7 +59,7 @@ export class BackendMismatchError extends Error {
 
 /** GET a backend endpoint and check the response before any page trusts it. */
 export async function getJson<T>(path: string, isValid: (data: unknown) => boolean, init?: RequestInit): Promise<T> {
-    const res = await fetch(`${API_BASE}${path}`, { cache: "no-store", ...init });
+    const res = await apiFetch(path, { cache: "no-store", ...init });
     if (!res.ok) throw new BackendMismatchError(`${path} returned HTTP ${res.status}`);
     const data: unknown = await res.json().catch(() => undefined);
     if (!isValid(data)) throw new BackendMismatchError(`${path} returned an unexpected response`);

@@ -151,6 +151,8 @@ Postureproject_KKBS/
 │   ├── requirements.txt            # dependencies (mediapipe 0.10.21, numpy 1.26.4)
 │   └── requirements-dev.txt        # เพิ่ม pytest และ httpx
 ├── frontend/                       # Next.js 16 + React 19 + TypeScript + Tailwind CSS v4 (static export)
+│   ├── public/demo/                # ภาพกล้องสำหรับโหมดเดโม วาดด้วยโค้ด overlay ของ backend
+│   ├── scripts/                    # แก้ไฟล์ prefetch ของ Next 16 หลัง build สำหรับ static host
 │   └── app/
 │       ├── page.tsx                # แดชบอร์ด
 │       ├── analytics/              # สถิติรายวัน / สัปดาห์ / เดือน
@@ -158,7 +160,7 @@ Postureproject_KKBS/
 │       ├── exercises/              # ท่ายืดเหยียด
 │       ├── settings/               # เกณฑ์, การแจ้งเตือน, กล้อง, การปรับเทียบ
 │       ├── components/             # Navbar, PostureAlerts, SetupGuide, UI ที่ใช้ร่วมกัน, ชุดไอคอน
-│       └── lib/                    # API client, การแจ้งเตือน, การตั้งค่า, i18n (ไทย / English)
+│       └── lib/                    # API client, โหมดเดโม, การแจ้งเตือน, การตั้งค่า, i18n (ไทย / English)
 ├── docs/assets/                    # ภาพหน้าจอ (en / th)
 ├── .github/workflows/ci.yml        # pytest, eslint, next build
 ├── README.md                       # เอกสารภาษาอังกฤษ
@@ -225,6 +227,18 @@ cd backend && python main.py
 # เทอร์มินัลที่ 2: hot reload ที่ http://localhost:3000
 cd frontend && npm run dev
 ```
+
+### 5. โหมดเดโม (ไม่ต้องใช้กล้องหรือ backend)
+
+```bash
+cd frontend
+NEXT_PUBLIC_DEMO_MODE=true npm run dev
+# Windows PowerShell: $env:NEXT_PUBLIC_DEMO_MODE="true"; npm run dev
+```
+
+แดชบอร์ดจะตอบ API ทุกตัวในเบราว์เซอร์ด้วยข้อมูลจำลอง (`app/lib/demo.ts`) ท่านั่งจะเปลี่ยนจากท่าดีเป็นหลังค่อมทุกราว 80 วินาทีเพื่อให้เห็นการแจ้งเตือน และมีประวัติที่สร้างขึ้น 1 เดือนในหน้าสถิติและความต่อเนื่อง ทุกหน้ามีแถบบอกว่าเป็นข้อมูลจำลอง
+
+เมื่อ build บน Vercel โหมดเดโมจะเปิดเอง: import repo นี้บน Vercel แล้วตั้ง **Root Directory** เป็น `frontend` ไม่ต้องตั้งค่าอื่น
 
 ---
 

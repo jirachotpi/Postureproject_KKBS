@@ -7,6 +7,11 @@ const nextConfig: NextConfig = {
   // Pages are written as settings/index.html, so the backend can serve /settings/
   // while GET /settings stays the settings API.
   trailingSlash: true,
+  env: {
+    // Demo mode answers the API in the browser with simulated data (app/lib/demo.ts).
+    // On by default for Vercel builds, which have no backend or camera; set it yourself elsewhere.
+    NEXT_PUBLIC_DEMO_MODE: process.env.NEXT_PUBLIC_DEMO_MODE ?? (process.env.VERCEL ? "true" : "false"),
+  },
 };
 
 export default nextConfig;

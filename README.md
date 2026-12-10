@@ -151,6 +151,8 @@ Postureproject_KKBS/
 │   ├── requirements.txt            # Runtime dependencies (mediapipe 0.10.21, numpy 1.26.4)
 │   └── requirements-dev.txt        # Adds pytest and httpx
 ├── frontend/                       # Next.js 16 + React 19 + TypeScript + Tailwind CSS v4 (static export)
+│   ├── public/demo/                # Camera frames for demo mode, drawn with the backend's overlay code
+│   ├── scripts/                    # Post-build fix for Next 16 prefetch files on static hosts
 │   └── app/
 │       ├── page.tsx                # Live dashboard
 │       ├── analytics/              # Daily, weekly and monthly statistics
@@ -158,7 +160,7 @@ Postureproject_KKBS/
 │       ├── exercises/              # Guided stretches
 │       ├── settings/               # Thresholds, alerts, camera, calibration
 │       ├── components/             # Navbar, PostureAlerts, SetupGuide, shared UI, icon set
-│       └── lib/                    # API client, alerts, preferences, i18n (Thai / English)
+│       └── lib/                    # API client, demo mode, alerts, preferences, i18n (Thai / English)
 ├── docs/assets/                    # UI screenshots (en / th)
 ├── .github/workflows/ci.yml        # pytest, eslint, next build
 ├── README.md                       # English documentation
@@ -225,6 +227,18 @@ cd backend && python main.py
 # Terminal 2: hot reload at http://localhost:3000
 cd frontend && npm run dev
 ```
+
+### 5. Demo Mode (No Camera or Backend)
+
+```bash
+cd frontend
+NEXT_PUBLIC_DEMO_MODE=true npm run dev
+# Windows PowerShell: $env:NEXT_PUBLIC_DEMO_MODE="true"; npm run dev
+```
+
+The dashboard answers every API call in the browser with simulated data (`app/lib/demo.ts`). Posture slips from good to a slouch about every 80 seconds so the alerts can be seen, and a month of generated history fills Analytics and Streaks. A banner on every page says the data is simulated.
+
+Builds on Vercel turn demo mode on by themselves: import the repository on Vercel and set **Root Directory** to `frontend`. No other settings are needed.
 
 ---
 
