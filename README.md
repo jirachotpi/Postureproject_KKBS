@@ -1,231 +1,275 @@
-# NangTrong (นั่งตรง) — AI Posture Monitor
+<div align="center">
 
-ระบบตรวจจับท่านั่งแบบ Real-time จากกล้องด้านข้าง เพื่อป้องกันอาการ **Office Syndrome**
-ใช้ **MediaPipe Pose** หาจุดข้อต่อ คำนวณ **Weighted Risk Score (0–100)** จาก 4 ตัวชี้วัด
-แล้วแสดงผลผ่าน **Dashboard (Next.js)** พร้อมสถิติย้อนหลัง, Streaks และท่ายืดเหยียด
+# NangTrong (นั่งตรง) — Real-Time AI Sitting Posture Monitor
 
-*Real-time side-view posture monitoring: MediaPipe pose estimation → personalised risk scoring → FastAPI → Next.js dashboard.*
+**Side-View Posture Tracking with MediaPipe Pose, a Personalised Weighted Risk Score, Desktop Alerts, FastAPI & a Bilingual Next.js 16 Dashboard**
 
-![CI](https://github.com/jirachotpi/Postureproject_KKBS/actions/workflows/ci.yml/badge.svg)
-![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
+[![English](https://img.shields.io/badge/README-English-blue?style=for-the-badge)](README.md)
+[![ภาษาไทย](https://img.shields.io/badge/README-ภาษาไทย-orange?style=for-the-badge)](README.th.md)
+[![Accuracy Evaluation](https://img.shields.io/badge/Accuracy_Evaluation-Kaggle_%2B_Pexels-8b5cf6?style=for-the-badge)](backend/evaluation/README.md)
+[![Portfolio](https://img.shields.io/badge/More_Projects-%40jirachotpi-181717?style=for-the-badge&logo=github)](https://github.com/jirachotpi)
 
-![NangTrong dashboard](docs/screenshots/dashboard-th.png)
+![Python](https://img.shields.io/badge/Python_3.11-3776AB?logo=python&logoColor=white)
+![MediaPipe](https://img.shields.io/badge/MediaPipe_Pose-0097A7?logo=google&logoColor=white)
+![OpenCV](https://img.shields.io/badge/OpenCV-5C3EE8?logo=opencv&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB_(optional)-47A248?logo=mongodb&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js_16-000000?logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React_19-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS_v4-06B6D4?logo=tailwindcss&logoColor=white)
+[![CI](https://github.com/jirachotpi/Postureproject_KKBS/actions/workflows/ci.yml/badge.svg)](https://github.com/jirachotpi/Postureproject_KKBS/actions/workflows/ci.yml)
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/dashboard-en-dark.png" alt="Dashboard in English, dark theme"><br><sub>English · dark theme</sub></td>
-    <td width="50%"><img src="docs/screenshots/setup-guide.png" alt="First-run setup guide"><br><sub>Setup guide: บอกว่ากล้องมองเฉียง</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/analytics.png" alt="Analytics page"><br><sub>สถิติรายวัน</sub></td>
-    <td><img src="docs/screenshots/streaks.png" alt="Streaks and badges"><br><sub>ความต่อเนื่องและเหรียญรางวัล</sub></td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="docs/screenshots/exercises.png" alt="Exercises page"><br><sub>ท่ายืดเหยียด 9 ท่าพร้อมตัวจับเวลา</sub></td>
-  </tr>
-</table>
+<br />
+<br />
 
-<sub>ภาพหน้าจอจากข้อมูลตัวอย่าง: ภาพกล้องเป็นเฟรมจำลองที่วาดด้วยโค้ด overlay ตัวจริงของ backend และสถิติเป็นข้อมูลสุ่ม 1 เดือน</sub>
+<img src="docs/assets/en/dashboard.png" alt="NangTrong live posture dashboard (English UI)" width="94%" />
+<p><em>Live side-view tracking: skeleton coloured by each metric's state, a 0–100 weighted risk score, and per-metric readings for forward head, slump, arm raise and shoulder symmetry.</em></p>
+
+</div>
 
 ---
 
-## ✨ Features
+## Overview
 
-| | |
-| :--- | :--- |
-| 🎥 **Live posture tracking** | วาดโครงร่างบนภาพกล้อง สีของกระดูกแต่ละส่วนเปลี่ยนตามสถานะของตัวชี้วัดนั้น |
-| 📊 **Weighted Risk Score** | รวม 4 ตัวชี้วัด: คอยื่น (Forward Head) 30% · หลังค่อม (Slump) 35% · ยกแขน 20% · ไหล่เอียง 15% |
-| 🎯 **Personal calibration** | นั่งปกติ 5 วินาที ระบบเรียนรู้ค่าเฉลี่ยและส่วนเบี่ยงเบนของแต่ละคน แล้วตั้งเกณฑ์ใหม่ (mean + k·σ) โดยไม่ต่ำกว่าเกณฑ์มาตรฐาน |
-| 🔔 **Alerts** | เมื่อนั่งผิดท่าถึงระดับ BAD และ CRITICAL จะมีเสียงเตือน แจ้งเตือนบนเดสก์ท็อป (ถ้าอนุญาต) และชื่อแท็บเปลี่ยน แล้วเตือนซ้ำตามช่วงเวลาที่ตั้งไว้ ทำงานทุกหน้าตราบที่เปิดแท็บ NangTrong ไว้ |
-| 🔒 **Private by default** | backend รับการเชื่อมต่อจากเครื่องนี้เท่านั้น ภาพจากกล้องไม่ออกนอกเครื่อง เว็บอื่นอ่านภาพหรือเปลี่ยนค่าไม่ได้ |
-| ⏱️ **Time-buffered states** | GOOD → WARNING → BAD → CRITICAL ตามระยะเวลาที่นั่งผิดท่าต่อเนื่อง ไม่แจ้งเตือนจากการขยับชั่วคราว |
-| 🧍 **Auto side & stand detection** | เลือกด้านซ้าย/ขวาที่กล้องเห็นชัดกว่าอัตโนมัติ หยุดนับเวลาเมื่อผู้ใช้ลุกขึ้นยืน และเตือนเมื่อกล้องไม่ได้มองจากด้านข้างตรงๆ |
-| 📈 **Analytics & Streaks** | สถิติรายวัน/สัปดาห์/เดือน, Ergonomic score, ปฏิทิน Streak และ Achievement badges |
-| 💾 **Works with or without MongoDB** | เก็บสถิติใน MongoDB ถ้าเชื่อมต่อได้ ถ้าไม่ได้จะบันทึกลง `backend/stats.json` แทน |
-| 🧭 **Setup guide** | ครั้งแรกที่เปิด Dashboard จะมีขั้นตอนเริ่มต้น 4 ขั้น (กล้อง → วางกล้องด้านข้าง → ปรับเทียบ → การแจ้งเตือน) แต่ละขั้นเช็กจากข้อมูลจริง เช่น บอกว่ากล้องมองเฉียงหรือยังไม่เห็นคน |
-| 🇹🇭 **ไทย / English** | สลับภาษาได้จาก Navbar ระบบจำค่าที่เลือกไว้ ถ้ายังไม่เคยเลือก จะใช้ภาษาตามเบราว์เซอร์ |
-| 🌗 **Light / dark theme** | สลับธีมขาว/ดำได้จาก Navbar ระบบจำค่าที่เลือกไว้ สีสถานะผ่านเกณฑ์ความคมชัด WCAG AA ทั้งสองธีม |
+A **real-time sitting posture monitor against office syndrome** that watches you from a side-view camera and runs entirely on your own computer:
 
-## 🏗️ Architecture
+1. **Pose & Risk Engine (`posture_engine.py`):** MediaPipe Pose finds the ear, shoulder, hip, elbow and wrist on the side the camera sees best. Four ergonomic metrics are scored 0–100 and combined into a **weighted risk score**. A **5-second personal calibration** fits the thresholds to each user.
+2. **Time-Buffered Alerts:** posture escalates **GOOD → WARNING → BAD → CRITICAL** only when it stays poor for 15 / 30 / 60 seconds, so a brief lean never triggers an alert. At BAD and CRITICAL the browser plays a sound, shows a desktop notification and changes the tab title, then repeats at the chosen interval.
+3. **FastAPI Backend & Dashboard:** one command serves the camera stream (MJPEG), the JSON API and the built **Next.js 16** dashboard, with daily analytics, streaks and badges, guided stretches, a first-run setup guide, a **Thai / English** switch and light / dark themes.
+4. **Private by Default:** the server listens on `127.0.0.1` only, rejects unknown hosts and cross-site requests, and keeps every camera frame on the machine. Statistics go to MongoDB when it is running, or to a local JSON file when it is not.
+
+> **Accuracy evaluation & threshold fitting:** [**backend/evaluation/README.md**](backend/evaluation/README.md) (Thai)
+> **More AI & Computer Vision Projects:** [**@jirachotpi on GitHub**](https://github.com/jirachotpi)
+
+---
+
+## Posture Metrics & Risk Formulation
+
+### 1. Side-View Ergonomic Metrics
+
+| Metric | Weight | Measurement |
+| :--- | :---: | :--- |
+| **Forward Head (FHP)** | 30% | Horizontal ear–shoulder distance ÷ torso length at calibration |
+| **Slump** | 35% | Forward lean of the shoulder–hip line from vertical (reclining against the chair counts as 0) |
+| **Arm Raise** | 20% | Hip–shoulder–elbow angle |
+| **Shoulder Symmetry** | 15% | Vertical left–right shoulder gap ÷ torso length |
+
+### 2. Weighted Risk Score
+
+Each metric value $x$ is mapped piecewise-linearly between its warning threshold $w$ and critical threshold $c$, then weighted:
+
+```math
+s(x) = \begin{cases} 50 \cdot \dfrac{x}{w} & x \le w \\[6pt] 50 + 50 \cdot \min\left(\dfrac{x - w}{c - w},\ 1\right) & x > w \end{cases}, \qquad R = \sum_{m} \frac{W_m}{100} \, s_m(x_m)
+```
+
+Calibration records 5 seconds of upright sitting and sets each threshold to $\max(\text{default},\ \mu + k\sigma)$, so a personal threshold is never stricter than the default.
+
+### 3. Time-Buffered Posture State Machine
+
+| State | Trigger Condition | System Response |
+| :--- | :--- | :--- |
+| **GOOD** | $R \le 33$, or poor for less than 15 s | Green status, time counted as good posture |
+| **WARNING** | $R \gt 33$ continuously for $\ge 15\text{s}$ | Amber status and a hint on the dashboard |
+| **BAD** | $R \gt 33$ continuously for $\ge 30\text{s}$ | Two-tone beep, desktop notification, tab title alert |
+| **CRITICAL** | $R \gt 33$ continuously for $\ge 60\text{s}$ | Three-tone beep, "time for a break" notification, stretch suggestions |
+| **AWAY / Standing** | No person, or the user stands up | Timers pause and alerts reset |
 
 ```mermaid
 flowchart LR
-    CAM[Webcam / IP camera] --> CV[Camera thread<br/>OpenCV]
-    CV --> ENG[posture_engine.py<br/>MediaPipe Pose<br/>Risk score + state machines]
-    ENG --> API[FastAPI<br/>main.py]
-    ENG --> DB[(MongoDB<br/>or stats.json)]
-    ENG --> CFG[config.json<br/>thresholds + calibration]
-    API -- MJPEG /video_feed --> WEB[Next.js dashboard]
-    API -- JSON /status /history ... --> WEB
+    A["Webcam / IP Camera"] --> B["OpenCV Camera Thread"]
+    B --> C["MediaPipe Pose\n(best visible side)"]
+    C --> D["4 Ergonomic Metrics\n+ Personal Thresholds"]
+    D --> E["Weighted Risk Score\n+ Time-Buffered States"]
+    E -->|MJPEG + JSON| F["FastAPI"]
+    E --> G[("MongoDB or stats.json")]
+    F --> H["Next.js Dashboard\nSound / Desktop Alerts"]
 ```
 
-### Risk score
-แต่ละตัวชี้วัดถูกแปลงเป็นคะแนน 0–100 แบบ piecewise linear:
-`0 → warn` ได้ 0–50 และ `warn → critical` ได้ 50–100 แล้วถ่วงน้ำหนักรวมกัน
-ถ้าคะแนนรวมเกิน 33 ต่อเนื่อง 15 / 30 / 60 วินาที สถานะจะเป็น WARNING / BAD / CRITICAL
+### 4. Accuracy on Labelled Side-View Data
 
-| ตัวชี้วัด | วิธีคำนวณ |
-| :--- | :--- |
-| Forward Head (FHP) | ระยะแนวนอน หู–ไหล่ ÷ ความยาวลำตัวตอน Calibrate |
-| Slump | มุมที่เส้น ไหล่–สะโพก เอนไปข้างหน้าจากแนวตั้ง (เอนพิงพนักไปข้างหลังนับเป็น 0) |
-| Arm raise | มุม สะโพก–ไหล่–ศอก |
-| Shoulder symmetry | ความต่างแนวตั้งของไหล่ซ้าย–ขวา ÷ ความยาวลำตัว |
+Default thresholds were fitted on the Kaggle Side-View 3-Keypoint set with a fixed rule (warning = 90th percentile of good frames, critical = 90th percentile of poor frames), then checked on data that was not used for fitting. Frame-level results, side-on frames only:
 
-## 🧰 Tech Stack
+| Dataset | Used for Fitting | n | Recall | Specificity | Cohen's κ (before → after) |
+| :--- | :---: | ---: | ---: | ---: | :--- |
+| Kaggle Side-View 3-Keypoint | Yes | 256 | 0.85 | 0.84 | 0.08 → 0.67 |
+| Kaggle 4-Class (`leaning_backward` counted as good) | No | 409 | 0.76 | 0.96 | 0.41 → 0.73 |
+| 5 Pexels clips (labelled by hand) | No* | 139 | 0.98 | 1.00 | 0.72 → 0.88 |
 
-**Backend:** Python 3.11 · FastAPI · MediaPipe · OpenCV · NumPy · PyMongo · pytest
-**Frontend:** Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · IBM Plex Sans Thai
-**CI:** GitHub Actions (pytest, eslint, next build)
+\* The Pexels results were seen before the risk threshold of 33 was chosen, so the 4-class set is the fully independent test.
 
-## 📂 Project Structure
+**Known limitations:** the fitting set covers about six people in similar rooms, and the 4-class set mixes stock photos. The numbers should be confirmed on recordings from more participants before they are quoted as clinical accuracy. Shoulder symmetry is less reliable from a side view than from the front.
 
-```
-.
-├── backend/
-│   ├── main.py               # FastAPI server + camera thread
-│   ├── posture_engine.py     # Pose analysis, risk scoring, calibration, statistics
-│   ├── evaluation/           # วัดความแม่นยำกับข้อมูลที่ติดป้าย (evaluate.py, stats.py)
-│   ├── config.example.json   # ค่าเริ่มต้น (config.json จะถูกสร้างเองตอนรันครั้งแรก)
-│   ├── requirements.txt
-│   ├── requirements-dev.txt
-│   └── tests/                # pytest: engine logic + API
-├── frontend/
+---
+
+## Application Routes & Modules
+
+| Route | Module | Key Capabilities |
+| :--- | :--- | :--- |
+| `/` | **Live Dashboard** | Camera feed with skeleton overlay, risk gauge, per-metric scores, camera-angle warning, 4-step setup guide |
+| `/analytics` | **Analytics** | Today's score, 7 / 30-day trends, time split by posture state, daily breakdown |
+| `/achievements` | **Streaks & Badges** | Current and best streak, 28-day posture calendar, 13 badges in bronze / silver / gold / platinum |
+| `/exercises` | **Guided Stretches** | 9 neck, shoulder and upper-back stretches with step-by-step instructions and a built-in timer |
+| `/settings` | **Settings** | Slump and forward-head thresholds, sound and desktop alerts, repeat interval, camera source, calibration |
+
+---
+
+## Web Interface Showcase (English UI)
+
+Screenshots use demo data. The camera frame is drawn with the backend's own skeleton and HUD code (no real person), and the history is one month of generated days.
+
+### 1. First-Run Setup Guide & Dark Theme (`/`)
+<div align="center">
+  <img src="docs/assets/en/setup-guide.png" alt="First-run setup guide warning that the camera is at an angle" width="48%" />
+  <img src="docs/assets/en/dashboard-dark.png" alt="Live dashboard in the dark theme" width="48%" />
+</div>
+
+### 2. Analytics & Streaks (`/analytics` & `/achievements`)
+<div align="center">
+  <img src="docs/assets/en/analytics.png" alt="Analytics page" width="48%" />
+  <img src="docs/assets/en/streaks.png" alt="Streaks and badges page" width="48%" />
+</div>
+
+### 3. Guided Stretches & Settings (`/exercises` & `/settings`)
+<div align="center">
+  <img src="docs/assets/en/exercises.png" alt="Exercises page" width="48%" />
+  <img src="docs/assets/en/settings.png" alt="Settings page" width="48%" />
+</div>
+
+---
+
+## Repository Structure
+
+```text
+Postureproject_KKBS/
+├── backend/                        # FastAPI + MediaPipe Pose + OpenCV camera thread
+│   ├── main.py                     # API, MJPEG stream, host/CORS guards, serves the built dashboard
+│   ├── posture_engine.py           # Metrics, weighted risk score, calibration, state machines, statistics
+│   ├── evaluation/                 # Accuracy evaluation (Accuracy, F1, κ, ROC AUC, Bland-Altman, PCK)
+│   ├── tests/                      # pytest: engine logic and every API route (no camera needed)
+│   ├── config.example.json         # Default thresholds (config.json is created on first run)
+│   ├── requirements.txt            # Runtime dependencies (mediapipe 0.10.21, numpy 1.26.4)
+│   └── requirements-dev.txt        # Adds pytest and httpx
+├── frontend/                       # Next.js 16 + React 19 + TypeScript + Tailwind CSS v4 (static export)
 │   └── app/
-│       ├── page.tsx          # Live dashboard
-│       ├── analytics/        # สถิติรายวัน / สัปดาห์ / เดือน
-│       ├── achievements/     # Streaks & badges
-│       ├── exercises/        # ท่ายืดเหยียดแนะนำตามสถานะปัจจุบัน
-│       ├── settings/         # เกณฑ์แจ้งเตือน, กล้อง, Calibrate
-│       ├── components/       # Navbar, PostureAlerts, SetupGuide, UI ที่ใช้ร่วมกัน (ui.tsx), ชุดไอคอน (icons.tsx)
-│       ├── globals.css       # สีของธีมขาว/ดำ (CSS variables)
-│       └── lib/              # api.ts (API + date helpers), alerts.ts, preferences.ts, i18n.ts (ไทย/English)
-└── .github/workflows/ci.yml
+│       ├── page.tsx                # Live dashboard
+│       ├── analytics/              # Daily, weekly and monthly statistics
+│       ├── achievements/           # Streaks and badges
+│       ├── exercises/              # Guided stretches
+│       ├── settings/               # Thresholds, alerts, camera, calibration
+│       ├── components/             # Navbar, PostureAlerts, SetupGuide, shared UI, icon set
+│       └── lib/                    # API client, alerts, preferences, i18n (Thai / English)
+├── docs/assets/                    # UI screenshots (en / th)
+├── .github/workflows/ci.yml        # pytest, eslint, next build
+├── README.md                       # English documentation
+└── README.th.md                    # Thai documentation
 ```
 
-## 🚀 Getting Started
+---
 
-ต้องใช้ **Python 3.11** และ **Node.js 20 ขึ้นไป**
+## Quick Start
 
-### 1. ติดตั้ง (ครั้งแรกครั้งเดียว)
+Requires **Python 3.11** and **Node.js 20+**.
 
-```powershell
+### 1. Install (once)
+
+```bash
+git clone https://github.com/jirachotpi/Postureproject_KKBS.git
+cd Postureproject_KKBS
+
 python -m venv .venv
-.venv\Scripts\activate                  # macOS/Linux: source .venv/bin/activate
+# Windows: .venv\Scripts\activate  |  macOS/Linux: source .venv/bin/activate
 pip install -r backend/requirements.txt
-cd frontend; npm install; npm run build; cd ..
+
+cd frontend && npm install && npm run build && cd ..
 ```
 
-`npm run build` สร้างหน้าเว็บเป็นไฟล์ไว้ที่ `frontend/out` ให้ backend เปิดให้เอง ถ้าแก้โค้ด frontend ต้อง build ใหม่
+`npm run build` writes the dashboard to `frontend/out`, which the backend serves. Run it again after changing frontend code.
 
-### 2. เปิดใช้งาน
+### 2. Run
 
-```powershell
+```bash
 cd backend
-python main.py --open                    # เปิด http://localhost:8000 ในเบราว์เซอร์
+python main.py --open        # camera, API and dashboard at http://localhost:8000
 ```
 
-โปรแกรมเดียวทำทั้งกล้อง API และหน้าเว็บ (ไม่ต้องใส่ `--open` ถ้าไม่ต้องการให้เปิดเบราว์เซอร์เอง)
+The first time the dashboard opens, a **Get started** card walks through four steps:
 
-ครั้งแรกที่เปิด Dashboard จะมีการ์ด **เริ่มต้นใช้งาน** พาทำทีละขั้น:
+1. Connect a camera (camera index or IP camera / DroidCam URL in Settings).
+2. Place it beside you, 1–1.5 m away at shoulder height, so it sees your ear, shoulder and hip.
+3. Press **Calibrate** and sit upright and still for 5 seconds.
+4. Optional: allow desktop notifications and press **Test alert** in Settings.
 
-1. เชื่อมต่อกล้อง (เลือกกล้องหรือใส่ URL ในหน้าตั้งค่า)
-2. วางกล้องด้านข้างลำตัว ห่าง 1–1.5 เมตร สูงระดับไหล่ ให้เห็น หู ไหล่ และสะโพก
-3. กด **ปรับเทียบ** แล้วนั่งหลังตรงนิ่งๆ 5 วินาที
-4. (ไม่บังคับ) อนุญาตการแจ้งเตือนบนเดสก์ท็อป แล้วกด **ทดสอบการแจ้งเตือน** ในหน้าตั้งค่า
+Then leave the NangTrong tab open while you work. Alerts need the tab to stay open (it can be minimised or in the background); browsers play sound only after one click on the page.
 
-จากนั้นเปิดแท็บ NangTrong ทิ้งไว้แล้วทำงานตามปกติ ระบบจะเตือนเมื่อนั่งผิดท่านานเกินไป
-ซ่อนการ์ดได้ด้วยปุ่ม **ซ่อน** และเปิดกลับได้จากแถบ "ควรปรับเทียบก่อนใช้งาน" ถ้ายังไม่ได้ปรับเทียบ
+### 3. Configuration
 
-**ข้อจำกัดของการแจ้งเตือน:** ต้องเปิดแท็บ NangTrong ไว้ (ย่อหน้าต่างหรือสลับไปแท็บอื่นได้)
-เบราว์เซอร์อนุญาตให้เล่นเสียงหลังจากคลิกบนหน้าเว็บแล้วอย่างน้อยหนึ่งครั้ง และแท็บที่อยู่เบื้องหลังนานๆ อาจตรวจสถานะแค่นาทีละครั้ง
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `PORT` | `8000` | Server port |
+| `HOST` | `127.0.0.1` | Listen on this machine only. `0.0.0.0` exposes the camera feed and settings to the network without a login |
+| `ALLOWED_HOSTS` | – | Extra host names to accept, comma-separated |
+| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Origins allowed to call the API (the dev server) |
+| `MONGO_URI` | `mongodb://localhost:27017/` | Statistics go to the `ErgoSideDB` database, or `backend/stats.json` when MongoDB is not reachable |
+| `POSTURE_DISABLE_CAMERA` | – | Set to `1` to run without opening the webcam (tests, frontend work) |
+| `FRONTEND_DIR` | `frontend/out` | Folder of the built dashboard |
 
-### ตั้งค่าเพิ่มเติม
+`mediapipe` is pinned to **0.10.21**, the last release with `mp.solutions.pose`, which needs `numpy < 2`.
 
-- **MongoDB (optional):** เปิดที่ `mongodb://localhost:27017/` เพื่อเก็บสถิติในฐานข้อมูล `ErgoSideDB`
-  (เปลี่ยนได้ด้วย env `MONGO_URI`) ถ้าไม่เปิด ระบบจะบันทึกลง `backend/stats.json`
-- ค่าที่ตั้งไว้และผล Calibrate ถูกบันทึกใน `backend/config.json`
-- ใช้กล้องตัวที่ `0` เป็นค่าเริ่มต้น เปลี่ยนได้จากหน้า Settings: เลขกล้อง (0–99) หรือ URL ของ IP camera / DroidCam
-  (`http://`, `https://`, `rtsp://`) ระบบไม่รับ path ของไฟล์
-- `mediapipe` ถูกล็อกไว้ที่ **0.10.21** เพราะเป็นเวอร์ชันล่าสุดที่ยังมี `mp.solutions.pose`
-  (ตั้งแต่ 0.10.30 ถูกถอดออก) และเวอร์ชันนี้ต้องใช้ `numpy < 2` จึงล็อก `numpy==1.26.4` ไว้ด้วย
-  ส่วน 0.10.13 ที่เคยใช้ถูกถอดออกจาก PyPI แล้ว
-- รัน backend โดยไม่เปิดกล้องได้ด้วย env `POSTURE_DISABLE_CAMERA=1` (ใช้ตอนพัฒนา frontend หรือรันเทสต์)
-- **เปลี่ยน port:** env `PORT` (ค่าเริ่มต้น `8000`) เช่นเมื่อโปรแกรมอื่นใช้ port 8000 อยู่ หน้าเว็บที่ build แล้วจะเรียก API จาก port เดียวกันเอง
-  ```powershell
-  $env:PORT = "8001"; python main.py       # macOS/Linux: PORT=8001 python main.py
-  ```
+### 4. Frontend Development
 
-| env | ค่าเริ่มต้น | ใช้ทำอะไร |
-| :-- | :-- | :-- |
-| `HOST` | `127.0.0.1` | รับการเชื่อมต่อจากเครื่องนี้เท่านั้น `0.0.0.0` เปิดให้เครื่องอื่นในเครือข่ายเข้าได้ **รวมถึงภาพจากกล้อง** และเปลี่ยนค่าได้โดยไม่ต้องล็อกอิน |
-| `ALLOWED_HOSTS` | – | ชื่อโฮสต์เพิ่มเติมที่ยอมรับ (คั่นด้วย `,`) นอกจาก `localhost` และ `127.0.0.1` |
-| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | เว็บที่เรียก API ข้าม origin ได้ (หน้าเว็บตอน `npm run dev`) |
-| `FRONTEND_DIR` | `frontend/out` | โฟลเดอร์หน้าเว็บที่ build แล้ว |
+```bash
+# Terminal 1: API at http://localhost:8000
+cd backend && python main.py
 
-### พัฒนา frontend
-
-เปิด 2 เทอร์มินัล:
-
-```powershell
-cd backend; python main.py               # เทอร์มินัลที่ 1: API ที่ http://localhost:8000
+# Terminal 2: hot reload at http://localhost:3000
+cd frontend && npm run dev
 ```
 
-```powershell
-cd frontend; npm run dev                 # เทอร์มินัลที่ 2: http://localhost:3000 (hot reload)
-```
+---
 
-ตอน `npm run dev` หน้าเว็บเรียก API ที่ `http://localhost:8000` ถ้า backend อยู่ที่อื่น ให้คัดลอก `.env.example` เป็น `.env.local` แล้วแก้ `NEXT_PUBLIC_API_BASE`
-(ค่านี้ใช้เฉพาะตอน dev หน้าเว็บที่ build แล้วเรียก API จากเซิร์ฟเวอร์ที่เปิดหน้านั้นเสมอ)
+## API
 
-## 🔌 API
-
-| Endpoint | หน้าที่ |
+| Endpoint | Purpose |
 | :--- | :--- |
-| `GET /video_feed` | ภาพจากกล้องพร้อมโครงร่างท่าทาง (MJPEG) |
-| `GET /status` | สถานะท่านั่ง, risk score, ค่าของแต่ละตัวชี้วัด, `cva_angle` และ `camera_side_on` (กล้องมองจากด้านข้างหรือไม่) |
-| `GET /health` | สถานะ backend, กล้อง และที่เก็บข้อมูล (mongodb / json) |
-| `POST /calibrate` | เริ่ม Calibrate 5 วินาที |
-| `GET /settings`, `POST /settings` | ดูและปรับเกณฑ์แจ้งเตือน (`slump_threshold`, `fhp_threshold`) เบราว์เซอร์ที่เปิด `/settings` ตรงๆ จะถูกพาไปหน้า Settings (`/settings/`) |
-| `POST /camera` | เปลี่ยนกล้อง (`{"source": "1"}` หรือ URL แบบ http(s) / rtsp) |
-| `GET /statistics` | เวลาที่อยู่ในแต่ละสถานะของวันนี้ |
-| `GET /history` | สถิติทุกวัน พร้อม ergonomic score และสัดส่วนแต่ละสถานะ |
-| `GET /` | หน้าเว็บที่ build แล้ว (`frontend/out`) |
+| `GET /video_feed` | Camera stream with skeleton overlay (MJPEG) |
+| `GET /status` | Posture state, risk score, per-metric values, `camera_side_on` |
+| `GET /health` | Backend, camera and storage status |
+| `POST /calibrate` | Start a 5-second calibration |
+| `GET /settings` · `POST /settings` | Read or change `slump_threshold` and `fhp_threshold` |
+| `POST /camera` | Switch camera: an index `0–99` or an `http(s)://` / `rtsp(s)://` URL (file paths are rejected) |
+| `GET /statistics` | Seconds in each state today |
+| `GET /history` | Every day with ergonomic score and state breakdown |
 
-เอกสาร API แบบ interactive: `http://localhost:8000/docs`
+Interactive docs: `http://localhost:8000/docs`
 
-## 🧪 Tests
+---
+
+## Testing & Evaluation
 
 ```bash
 cd backend
 pip install -r requirements-dev.txt
-pytest -q
-```
+pytest -q                     # engine, calibration, storage fallback, every API route, host/CORS guards
 
-ทดสอบ risk score, state machine, การ Calibrate, การบันทึก config, การขึ้นวันใหม่หลังเที่ยงคืน, fallback เมื่อไม่มี MongoDB, API ทุก endpoint, การกันโฮสต์และ CORS ที่ไม่รู้จัก, การไม่รับไฟล์เป็นแหล่งกล้อง และการเปิดหน้าเว็บที่ build แล้ว (ไม่ต้องใช้กล้อง)
-
-```bash
-cd frontend
+cd ../frontend
 npm run lint && npm run build
-```
 
-### วัดความแม่นยำ
-
-```bash
-cd backend
+cd ../backend                 # accuracy on your own labelled clips or photos
 python -m evaluation.evaluate --labels eval-data/labels.csv --out eval-report
 ```
 
-ใช้วิดีโอหรือรูปท่านั่งที่ติดป้ายไว้ (`good` / `slouch` / `forward_head` ...) แล้วรายงาน Accuracy, Precision, Recall,
-Specificity, F1, Cohen's κ พร้อมช่วงความเชื่อมั่น 95%, ROC AUC ของแต่ละตัวชี้วัด และความคลาดเคลื่อนของมุม
-(MAE, Bland-Altman, ICC) ถ้ามีมุมที่วัดด้วยมือ ดูวิธีเก็บข้อมูลและงานวิจัยที่ใช้อ้างอิงใน
-[backend/evaluation/README.md](backend/evaluation/README.md)
+The evaluation reports Accuracy, Precision, Recall, Specificity, F1 and Cohen's κ with 95% confidence intervals (resampled per participant), ROC AUC per metric, and MAE / Bland-Altman / ICC when hand-measured angles are available. See [backend/evaluation/README.md](backend/evaluation/README.md) for the data format and the research behind the method.
 
-## 👥 Credits
+---
 
-โปรเจกต์ทีม KKBS — หน้าเว็บ Dashboard พัฒนาต่อจาก
-[kittanu-t/Postureproject_KKBS_frontend](https://github.com/kittanu-t/Postureproject_KKBS_frontend)
-ซึ่งนำมารวมไว้ในโฟลเดอร์ `frontend/` ของ repo นี้
+## Author & Copyright
 
-## 📄 License
+**Jirachot Pimpalia**
+- GitHub: [@jirachotpi](https://github.com/jirachotpi)
 
-[MIT](LICENSE)
+Started as the KKBS team posture project. The first dashboard came from [kittanu-t/Postureproject_KKBS_frontend](https://github.com/kittanu-t/Postureproject_KKBS_frontend); it has since been merged into `frontend/` and rebuilt.
+
+> **Copyright © 2026 Jirachot Pimpalia.** The source code is released under the [MIT License](LICENSE).
+>
+> Pose estimation uses Google [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache-2.0), which keeps its own license. Threshold fitting used the [Sitting Posture Side-View 3-Keypoint](https://www.kaggle.com/datasets/keyshiftf/iot-sitting-posture-dir2-sideview-3kpt) dataset (CC BY 4.0); no dataset images are included in this repository.
